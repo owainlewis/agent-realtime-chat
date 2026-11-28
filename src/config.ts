@@ -26,6 +26,7 @@ export interface AppConfig {
   maxConcurrentTasks: number;
   port: number;
   claudePermissionMode: string;
+  claudeAllowedTools: string[];
   codexSandboxMode: string;
   agyMode: string;
 }
@@ -169,7 +170,11 @@ export function loadConfig(): AppConfig {
     taskTimeoutMs: 600_000,
     maxConcurrentTasks: 4,
     port: Number.isNaN(portRaw) ? 3000 : portRaw,
-    claudePermissionMode: process.env.CLAUDE_PERMISSION_MODE?.trim() || "acceptEdits",
+    claudePermissionMode: process.env.CLAUDE_PERMISSION_MODE?.trim() || "auto",
+    claudeAllowedTools: (process.env.CLAUDE_ALLOWED_TOOLS ?? "")
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
     codexSandboxMode: process.env.CODEX_SANDBOX_MODE?.trim() || "workspace-write",
     agyMode: process.env.AGY_MODE?.trim() || "accept-edits",
   };

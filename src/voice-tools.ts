@@ -206,27 +206,32 @@ function buildBackendPrompt(
   context: WorkspaceContext,
   skillName?: string,
 ): { prompt: string; resolvedSkill?: string } {
-  const prefixLines: string[] = [];
+  const sections: string[] = [];
   let resolvedSkill: string | undefined;
 
   if (skillName) {
     const skill = context.getSkill(skillName);
     if (skill) {
       resolvedSkill = skill.name;
-      prefixLines.push(`Follow the skill instructions in: ${skill.path}`);
+      const body = context.readSkillContent(skill.name);
+      if (body) {
+        sections.push(`Follow this skill (${skill.name}):\n\n${body}`);
+      }
     }
   }
 
   if (context.snapshot.contextEntries.length > 0) {
-    const paths = context.snapshot.contextEntries.map((c) => c.path).join(", ");
-    prefixLines.push(`Relevant user context files (read if helpful): ${paths}`);
+    const contextBlock = context.snapshot.contextEntries
+      .map((entry) => `### ${entry.label}\n${entry.excerpt}`)
+      .join("\n\n");
+    sections.push(`User context:\n\n${contextBlock}`);
   }
 
-  if (prefixLines.length === 0) {
+  if (sections.length === 0) {
     return { prompt: rawPrompt, resolvedSkill };
   }
   return {
-    prompt: `${prefixLines.join("\n")}\n\nTask: ${rawPrompt}`,
+    prompt: `${sections.join("\n\n---\n\n")}\n\n---\n\nTask:\n${rawPrompt}`,
     resolvedSkill,
   };
 }

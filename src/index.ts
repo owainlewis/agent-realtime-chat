@@ -17,6 +17,7 @@ const taskManager = new TaskManager({
   workspaceDir: config.workspaceDir,
   allowedRoots: workspaceContext.snapshot.allowedRoots,
   claudePermissionMode: config.claudePermissionMode,
+  claudeAllowedTools: config.claudeAllowedTools,
   codexSandboxMode: config.codexSandboxMode,
   agyMode: config.agyMode,
   requireApproval: config.requireApproval,

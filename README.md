@@ -109,7 +109,8 @@ Open [src/agents.ts](./src/agents.ts) and add a ~15-line `AgentAdapter` entry to
 | `ALLOWED_ROOTS` | `WORKSPACE_DIR` | Extra comma-separated root paths agents may run in |
 | `SKILLS_DIRS` | `./skills` | Extra comma-separated folders containing `<skill>/SKILL.md` |
 | `CONTEXT_DIRS` | `./context` | Extra comma-separated folders containing `*.md` briefing files |
-| `CLAUDE_PERMISSION_MODE` | `acceptEdits` | Permission mode passed to `claude` |
+| `CLAUDE_PERMISSION_MODE` | `auto` | Permission mode passed to `claude` (`auto` enables headless MCP/tool calls safely) |
+| `CLAUDE_ALLOWED_TOOLS` | unset | Optional comma-separated tool/MCP allowlist passed via `--allowed-tools` |
 | `CODEX_SANDBOX_MODE` | `workspace-write` | Sandbox mode passed to `codex` (re-applied on resume) |
 | `AGY_MODE` | `accept-edits` | Execution mode passed to `agy` (always runs with `--sandbox`) |
 | `PORT` | `3000` | Localhost HTTP/WS port (`127.0.0.1` only) |

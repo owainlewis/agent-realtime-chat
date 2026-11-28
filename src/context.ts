@@ -319,6 +319,21 @@ export class WorkspaceContext {
     return this.skillByName.get(name.trim().toLowerCase());
   }
 
+  /**
+   * Read a discovered skill file so its instructions can be inlined into the
+   * backend agent's prompt (works even when the agent is sandboxed inside workspace/).
+   */
+  readSkillContent(name: string, maxChars = 6000): string | undefined {
+    const skill = this.getSkill(name);
+    if (!skill) return undefined;
+    try {
+      const raw = readFileSync(skill.path, "utf8").trim();
+      return raw.length > maxChars ? `${raw.slice(0, maxChars)}\n... (truncated)` : raw;
+    } catch {
+      return undefined;
+    }
+  }
+
   formatPromptSummary(): string {
     const lines: string[] = [];
 

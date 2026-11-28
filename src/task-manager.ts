@@ -25,6 +25,7 @@ export interface TaskManagerOptions {
   workspaceDir: string;
   allowedRoots?: string[];
   claudePermissionMode: string;
+  claudeAllowedTools?: string[];
   codexSandboxMode: string;
   agyMode?: string;
   requireApproval?: boolean;
@@ -75,6 +76,7 @@ export class TaskManager {
     this.options = {
       ...options,
       allowedRoots: options.allowedRoots ?? [options.workspaceDir],
+      claudeAllowedTools: options.claudeAllowedTools ?? [],
       agyMode: options.agyMode ?? "accept-edits",
       requireApproval: options.requireApproval ?? false,
       taskTimeoutMs: options.taskTimeoutMs ?? 600_000,
@@ -293,6 +295,7 @@ export class TaskManager {
       cwd: record.cwd,
       sessionId: record.sessionId,
       claudePermissionMode: this.options.claudePermissionMode,
+      claudeAllowedTools: this.options.claudeAllowedTools,
       codexSandboxMode: this.options.codexSandboxMode,
       agyMode: this.options.agyMode,
     });

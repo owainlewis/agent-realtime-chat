@@ -31,12 +31,15 @@ describe("AGENT_REGISTRY", () => {
       prompt: "Now run tests",
       cwd: "/tmp/repo",
       sessionId: "sess-123",
-      claudePermissionMode: "acceptEdits",
+      claudePermissionMode: "auto",
+      claudeAllowedTools: ["Read", "mcp__claude_ai_Linear__list_issues"],
       codexSandboxMode: "workspace-write",
       agyMode: "accept-edits",
     });
     assert.ok(resumed.args.includes("--resume"));
     assert.ok(resumed.args.includes("sess-123"));
+    assert.ok(resumed.args.includes("--allowed-tools"));
+    assert.ok(resumed.args.includes("Read,mcp__claude_ai_Linear__list_issues"));
   });
 
   it("rejects invalid sessionId values from being injected as flags", () => {

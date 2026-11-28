@@ -9,6 +9,7 @@ export interface AgentRunRequest {
   cwd: string;
   sessionId?: string;
   claudePermissionMode: string;
+  claudeAllowedTools?: string[];
   codexSandboxMode: string;
   agyMode: string;
 }
@@ -162,6 +163,9 @@ const BUILTIN_ADAPTERS: AgentAdapter[] = [
       const args = ["-p", "--output-format", "json"];
       if (req.claudePermissionMode) {
         args.push("--permission-mode", req.claudePermissionMode);
+      }
+      if (req.claudeAllowedTools && req.claudeAllowedTools.length > 0) {
+        args.push("--allowed-tools", req.claudeAllowedTools.join(","));
       }
       if (isValidSessionId(req.sessionId)) {
         args.push("--resume", req.sessionId);
