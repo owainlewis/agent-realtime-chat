@@ -13,7 +13,7 @@ export interface AppConfig {
   contextDirs: string[];
   contextFiles: string[];
   requireApproval: boolean;
-  silenceDurationMs: number;
+  silenceDurationMs: number | null;
   thinkingBudget: number | null;
   port: number;
   claudePermissionMode: string;
@@ -101,10 +101,11 @@ export function loadConfig(): AppConfig {
   );
 
   const portRaw = Number.parseInt(process.env.PORT ?? "3000", 10);
-  const silenceRaw = Number.parseInt(process.env.SILENCE_DURATION_MS ?? "400", 10);
+  const silenceEnv = process.env.SILENCE_DURATION_MS?.trim();
+  const silenceRaw = silenceEnv ? Number.parseInt(silenceEnv, 10) : Number.NaN;
   const thinkingRaw = process.env.THINKING_BUDGET?.trim();
   const parsedThinking =
-    thinkingRaw !== undefined && thinkingRaw !== "" ? Number.parseInt(thinkingRaw, 10) : 0;
+    thinkingRaw !== undefined && thinkingRaw !== "" ? Number.parseInt(thinkingRaw, 10) : Number.NaN;
 
   return {
     geminiApiKey: process.env.GEMINI_API_KEY?.trim() ?? "",
@@ -118,7 +119,7 @@ export function loadConfig(): AppConfig {
     contextDirs,
     contextFiles,
     requireApproval: parseBoolean(process.env.REQUIRE_APPROVAL, true),
-    silenceDurationMs: Number.isNaN(silenceRaw) ? 400 : Math.max(150, silenceRaw),
+    silenceDurationMs: Number.isNaN(silenceRaw) ? null : Math.max(300, silenceRaw),
     thinkingBudget: Number.isNaN(parsedThinking) ? null : parsedThinking,
     port: Number.isNaN(portRaw) ? 3000 : portRaw,
     claudePermissionMode: process.env.CLAUDE_PERMISSION_MODE?.trim() || "acceptEdits",

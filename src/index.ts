@@ -25,7 +25,9 @@ const server = createAppServer(config, taskManager, workspaceContext);
 server.listen(config.port, "127.0.0.1", () => {
   console.log(`agent-realtime-chat listening on http://localhost:${config.port}`);
   console.log(`Model:     ${config.geminiLiveModel}`);
-  console.log(`Voice:     ${config.voiceName} (VAD silence: ${config.silenceDurationMs}ms)`);
+  console.log(
+    `Voice:     ${config.voiceName} (VAD: ${config.silenceDurationMs ? `${config.silenceDurationMs}ms` : "Gemini default"})`,
+  );
   console.log(`Workspace: ${config.workspaceDir}`);
   console.log(`Approval:  ${config.requireApproval ? "required before dispatch" : "auto-run"}`);
   console.log(

@@ -19,7 +19,7 @@ export interface LiveBridgeConfig {
   model: string;
   voiceName: string;
   workspaceDir: string;
-  silenceDurationMs: number;
+  silenceDurationMs: number | null;
   thinkingBudget: number | null;
 }
 
@@ -266,15 +266,19 @@ export class GeminiLiveBridge {
             },
           },
         },
-        realtimeInputConfig: {
-          automaticActivityDetection: {
-            disabled: false,
-            startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
-            endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_HIGH,
-            prefixPaddingMs: 40,
-            silenceDurationMs: this.config.silenceDurationMs,
-          },
-        },
+        ...(this.config.silenceDurationMs !== null
+          ? {
+              realtimeInputConfig: {
+                automaticActivityDetection: {
+                  disabled: false,
+                  startOfSpeechSensitivity: StartSensitivity.START_SENSITIVITY_LOW,
+                  endOfSpeechSensitivity: EndSensitivity.END_SENSITIVITY_LOW,
+                  prefixPaddingMs: 100,
+                  silenceDurationMs: this.config.silenceDurationMs,
+                },
+              },
+            }
+          : {}),
         ...(this.config.thinkingBudget !== null
           ? { thinkingConfig: { thinkingBudget: this.config.thinkingBudget } }
           : {}),
