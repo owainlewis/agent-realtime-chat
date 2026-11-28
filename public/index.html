@@ -6,13 +6,10 @@
   <title>agent-realtime-chat</title>
   <style>
     :root {
-      --bg: #05070c;
-      --panel: rgba(14, 19, 30, 0.72);
-      --panel-solid: #0d121d;
-      --panel-2: rgba(24, 32, 48, 0.72);
-      --border: rgba(148, 163, 184, 0.14);
-      --border-bright: rgba(56, 189, 248, 0.35);
-      --text: #f1f5f9;
+      --bg: #03050a;
+      --panel: rgba(12, 16, 27, 0.68);
+      --border: rgba(148, 163, 184, 0.13);
+      --text: #f8fafc;
       --muted: #8b9bb4;
       --cyan: #38bdf8;
       --emerald: #34d399;
@@ -25,26 +22,29 @@
 
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", sans-serif;
-      background:
-        radial-gradient(circle at 32% 45%, rgba(14, 165, 233, 0.12), transparent 46%),
-        radial-gradient(circle at 75% 20%, rgba(139, 92, 246, 0.09), transparent 40%),
-        var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
+      background: var(--bg);
       color: var(--text);
       height: 100vh;
       overflow: hidden;
       display: flex;
       flex-direction: column;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    body.demo-mode header,
+    body.demo-mode .manual-bar {
+      display: none;
     }
 
     header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 20px;
+      padding: 12px 22px;
       border-bottom: 1px solid var(--border);
-      background: rgba(8, 11, 18, 0.78);
-      backdrop-filter: blur(16px);
+      background: rgba(5, 8, 15, 0.72);
+      backdrop-filter: blur(20px);
       gap: 14px;
       flex-wrap: wrap;
       z-index: 10;
@@ -56,7 +56,7 @@
       gap: 10px;
       font-weight: 600;
       font-size: 14px;
-      letter-spacing: 0.02em;
+      letter-spacing: -0.01em;
     }
 
     .dot {
@@ -64,7 +64,7 @@
       height: 8px;
       border-radius: 50%;
       background: var(--muted);
-      transition: background 0.2s ease, box-shadow 0.2s ease;
+      transition: background 0.25s ease, box-shadow 0.25s ease;
     }
 
     .dot.connected { background: var(--emerald); box-shadow: 0 0 12px var(--emerald); }
@@ -81,7 +81,7 @@
     }
 
     .chip {
-      padding: 4px 9px;
+      padding: 4px 10px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
@@ -91,7 +91,7 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 10px;
+      padding: 4px 11px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
@@ -104,29 +104,27 @@
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 1.2fr 0.85fr;
+      grid-template-columns: 1.25fr 0.85fr;
       min-height: 0;
       position: relative;
     }
 
-    /* Vertical / Instagram Reels friendly layout */
+    /* Vertical / Instagram Reels 9:16 friendly layout */
     @media (max-width: 900px) {
       body { overflow-y: auto; height: auto; min-height: 100vh; }
       main {
         grid-template-columns: 1fr;
-        grid-template-rows: minmax(420px, 56vh) minmax(320px, auto);
+        grid-template-rows: minmax(460px, 58vh) minmax(300px, auto);
       }
-      .stage { border-right: none; border-bottom: 1px solid var(--border); }
     }
 
-    /* Left: Futuristic Orb Stage */
     .stage {
       position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 20px 24px 22px;
+      padding: 20px 24px 24px;
       min-height: 0;
       overflow: hidden;
     }
@@ -143,12 +141,12 @@
     .hud-state {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
+      gap: 9px;
       font-size: 11px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.16em;
       text-transform: uppercase;
-      color: var(--muted);
+      color: rgba(148, 163, 184, 0.72);
     }
 
     .hud-state strong {
@@ -164,15 +162,15 @@
 
     .pill {
       display: inline-block;
-      padding: 3px 10px;
+      padding: 3px 11px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 10px;
       font-weight: 600;
-      letter-spacing: 0.04em;
+      letter-spacing: 0.08em;
       text-transform: uppercase;
       opacity: 0;
       transform: translateY(-2px);
-      transition: opacity 0.2s ease, transform 0.2s ease;
+      transition: opacity 0.22s ease, transform 0.22s ease;
     }
 
     .pill.interrupt {
@@ -194,7 +192,7 @@
       width: 100%;
       max-width: 560px;
       padding: 10px 14px;
-      border-radius: 10px;
+      border-radius: 12px;
       font-size: 13px;
       background: rgba(248, 113, 113, 0.14);
       border: 1px solid rgba(248, 113, 113, 0.4);
@@ -209,27 +207,41 @@
       position: relative;
       flex: 1;
       width: 100%;
-      min-height: 280px;
+      min-height: 300px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
 
-    #orbCanvas {
+    .orb-stack {
+      position: relative;
+      width: min(100%, 560px);
+      height: min(100%, 540px);
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .orb-stack canvas {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
-      max-width: 560px;
-      max-height: 520px;
       display: block;
+    }
+
+    #overlayCanvas {
+      pointer-events: none;
     }
 
     .live-caption {
       width: 100%;
       max-width: 600px;
-      min-height: 52px;
+      min-height: 54px;
       text-align: center;
-      padding: 8px 16px;
+      padding: 6px 16px;
       z-index: 3;
       display: flex;
       flex-direction: column;
@@ -241,20 +253,21 @@
     .caption-role {
       font-size: 10px;
       text-transform: uppercase;
-      letter-spacing: 0.14em;
+      letter-spacing: 0.16em;
       color: var(--cyan);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      opacity: 0.85;
+      opacity: 0.88;
     }
 
     .caption-role.assistant { color: var(--emerald); }
 
     .caption-text {
-      font-size: 16px;
+      font-size: 17px;
       line-height: 1.45;
       color: #f8fafc;
       font-weight: 450;
-      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+      letter-spacing: -0.01em;
+      text-shadow: 0 2px 24px rgba(0, 0, 0, 0.85);
       max-height: 3.1em;
       overflow: hidden;
       display: -webkit-box;
@@ -264,21 +277,21 @@
 
     .caption-placeholder {
       font-size: 14px;
-      color: var(--muted);
+      color: rgba(148, 163, 184, 0.72);
+      letter-spacing: -0.005em;
     }
 
-    /* Floating glass dock */
     .dock {
       display: flex;
       align-items: center;
       justify-content: center;
       gap: 8px;
-      padding: 10px 12px;
+      padding: 8px 11px;
       border-radius: 999px;
-      background: rgba(15, 21, 34, 0.82);
-      border: 1px solid var(--border);
-      backdrop-filter: blur(18px);
-      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      background: rgba(12, 16, 28, 0.72);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      backdrop-filter: blur(22px);
+      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
       z-index: 4;
       flex-wrap: wrap;
     }
@@ -288,7 +301,7 @@
       color: var(--text);
       border-radius: 999px;
       border: 1px solid var(--border);
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.045);
     }
 
     select {
@@ -308,18 +321,18 @@
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease, filter 0.18s ease;
     }
 
     button:active:not(:disabled) { transform: scale(0.97); }
-    button:disabled { opacity: 0.38; cursor: not-allowed; }
+    button:disabled { opacity: 0.35; cursor: not-allowed; }
 
     button.primary {
-      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      background: linear-gradient(135deg, #0284c7, #2563eb);
       color: #ffffff;
-      border-color: rgba(56, 189, 248, 0.6);
-      box-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
-      padding: 9px 18px;
+      border-color: rgba(125, 211, 252, 0.55);
+      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35);
+      padding: 9px 19px;
     }
 
     button.primary:hover:not(:disabled) { filter: brightness(1.1); }
@@ -347,23 +360,22 @@
       font-size: 11px;
     }
 
-    /* Slide-up Transcript Drawer */
     .transcript-drawer {
       position: absolute;
       left: 20px;
       right: 20px;
-      bottom: 78px;
+      bottom: 82px;
       max-height: 46%;
-      background: rgba(10, 14, 24, 0.92);
+      background: rgba(8, 11, 20, 0.92);
       border: 1px solid var(--border);
-      border-radius: 16px;
-      backdrop-filter: blur(22px);
+      border-radius: 18px;
+      backdrop-filter: blur(24px);
       display: none;
       flex-direction: column;
       padding: 14px;
       gap: 10px;
       z-index: 6;
-      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
     }
 
     .transcript-drawer.open { display: flex; }
@@ -374,7 +386,7 @@
       justify-content: space-between;
       font-size: 11px;
       text-transform: uppercase;
-      letter-spacing: 0.1em;
+      letter-spacing: 0.12em;
       color: var(--muted);
     }
 
@@ -390,7 +402,7 @@
 
     .msg {
       padding: 9px 12px;
-      border-radius: 11px;
+      border-radius: 12px;
       font-size: 13px;
       line-height: 1.45;
       max-width: 88%;
@@ -414,7 +426,7 @@
       color: var(--muted);
       margin-bottom: 3px;
       text-transform: uppercase;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.08em;
     }
 
     .composer {
@@ -426,7 +438,7 @@
 
     /* Right: Floating Glass Agent Tasks Window */
     .tasks-pane {
-      padding: 18px 20px 18px 8px;
+      padding: 18px 20px 18px 6px;
       display: flex;
       flex-direction: column;
       min-height: 0;
@@ -442,10 +454,10 @@
       flex-direction: column;
       min-height: 0;
       background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 18px;
-      backdrop-filter: blur(20px);
-      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 20px;
+      backdrop-filter: blur(24px);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
       overflow: hidden;
     }
 
@@ -453,7 +465,7 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 16px;
+      padding: 13px 16px;
       border-bottom: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.02);
     }
@@ -462,9 +474,9 @@
       display: flex;
       align-items: center;
       gap: 10px;
-      font-size: 12px;
+      font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
       color: #cbd5e1;
     }
@@ -478,7 +490,7 @@
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: rgba(148, 163, 184, 0.25);
+      background: rgba(148, 163, 184, 0.24);
     }
 
     .task-count {
@@ -499,7 +511,7 @@
 
     .empty {
       margin: auto;
-      max-width: 320px;
+      max-width: 300px;
       text-align: center;
       color: var(--muted);
       font-size: 13px;
@@ -516,9 +528,9 @@
     }
 
     .task-card {
-      background: rgba(17, 23, 38, 0.85);
+      background: rgba(15, 21, 35, 0.82);
       border: 1px solid var(--border);
-      border-radius: 13px;
+      border-radius: 14px;
       padding: 13px 14px;
       display: flex;
       flex-direction: column;
@@ -528,8 +540,8 @@
     }
 
     .task-card.running {
-      border-color: rgba(56, 189, 248, 0.45);
-      box-shadow: 0 0 24px rgba(56, 189, 248, 0.08);
+      border-color: rgba(56, 189, 248, 0.42);
+      box-shadow: 0 0 26px rgba(56, 189, 248, 0.08);
     }
 
     .task-card.running::before {
@@ -554,7 +566,7 @@
     }
 
     .task-card.completed {
-      border-color: rgba(52, 211, 153, 0.3);
+      border-color: rgba(52, 211, 153, 0.28);
     }
 
     .task-head {
@@ -583,6 +595,7 @@
 
     .badge.claude { background: rgba(167, 139, 250, 0.18); color: var(--violet); }
     .badge.codex { background: rgba(56, 189, 248, 0.18); color: var(--cyan); }
+    .badge.agy { background: rgba(52, 211, 153, 0.18); color: var(--emerald); }
     .badge.pi { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
     .badge.mock { background: rgba(148, 163, 184, 0.18); color: var(--muted); }
 
@@ -621,7 +634,7 @@
       font-size: 12px;
       line-height: 1.45;
       color: #cbd5e1;
-      background: rgba(5, 8, 15, 0.55);
+      background: rgba(4, 7, 13, 0.6);
       border: 1px solid rgba(148, 163, 184, 0.1);
       border-radius: 9px;
       padding: 9px 10px;
@@ -639,7 +652,7 @@
       margin: 8px 0 0 0;
       padding: 10px;
       border-radius: 8px;
-      background: #04060a;
+      background: #03050a;
       color: #cbd5e1;
       overflow-x: auto;
       max-height: 180px;
@@ -652,7 +665,7 @@
       gap: 6px;
       padding: 11px 12px;
       border-top: 1px solid var(--border);
-      background: rgba(7, 10, 17, 0.65);
+      background: rgba(5, 8, 15, 0.72);
     }
 
     .manual-bar select {
@@ -684,25 +697,29 @@
     <section class="stage">
       <div class="stage-top">
         <div class="hud-state">
-          <span>VOICE LINK //</span>
+          <span>VOICE //</span>
           <strong id="voiceLabel">IDLE</strong>
         </div>
         <div class="pills">
           <span id="snapshotPill" class="pill snapshot">Screen Sent</span>
           <span id="interruptPill" class="pill interrupt">Interrupted</span>
+          <button id="demoModeBtn" class="small" title="Clean cinema mode for recording (F)">Cinema</button>
         </div>
       </div>
 
       <div id="errorBanner" class="banner"></div>
 
       <div id="orbViewport" class="orb-viewport" title="Click orb to toggle voice">
-        <canvas id="orbCanvas"></canvas>
+        <div class="orb-stack">
+          <canvas id="glCanvas"></canvas>
+          <canvas id="overlayCanvas"></canvas>
+        </div>
       </div>
 
       <div class="live-caption">
         <div id="captionRole" class="caption-role"></div>
         <div id="captionText" class="caption-placeholder">
-          Click the orb or Start voice to begin a two-way conversation.
+          Click the orb or Start voice to talk.
         </div>
       </div>
 
@@ -740,7 +757,7 @@
             <div class="traffic"><span></span><span></span><span></span></div>
             <span>Coding Agents</span>
           </div>
-          <span id="taskCount" class="task-count">0 active</span>
+          <span id="taskCount" class="task-count">0 total</span>
         </div>
 
         <div id="tasks" class="tasks">
@@ -775,8 +792,10 @@
     const voiceLabel = document.getElementById("voiceLabel");
     const voiceSelect = document.getElementById("voiceSelect");
     const toggleVoiceBtn = document.getElementById("toggleVoiceBtn");
+    const demoModeBtn = document.getElementById("demoModeBtn");
     const orbViewport = document.getElementById("orbViewport");
-    const orbCanvas = document.getElementById("orbCanvas");
+    const glCanvas = document.getElementById("glCanvas");
+    const overlayCanvas = document.getElementById("overlayCanvas");
     const captionRole = document.getElementById("captionRole");
     const captionText = document.getElementById("captionText");
     const interruptPill = document.getElementById("interruptPill");
@@ -818,269 +837,421 @@
     let lastMsgRole = null;
     let lastMsgBodyEl = null;
     let currentCaptionBuffer = "";
+    let runningTaskCount = 0;
 
-    // Visual shockwaves triggered on interruption or task dispatch
-    const shockwaves = [];
+    // Shader shockwave pulse state
+    let shockProgress = 1.0;
+    let shockColor = [1.0, 0.78, 0.25];
 
     const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${wsProtocol}//${location.host}/ws`);
 
     // =========================================================================
-    // Futuristic 3D Particle + Liquid Plasma Voice Orb (60fps, Audio-Reactive)
+    // WebGL2 Volumetric Iridescent Liquid-Light Orb Shader (60fps, ACES Filmic)
     // =========================================================================
-    const ctx = orbCanvas.getContext("2d");
-    const PARTICLE_COUNT = 180;
-    const particles = [];
-    for (let i = 0; i < PARTICLE_COUNT; i++) {
-      // Fibonacci sphere distribution
-      const phi = Math.acos(1 - (2 * (i + 0.5)) / PARTICLE_COUNT);
-      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
-      particles.push({
-        phi,
-        theta,
-        seed: Math.random() * Math.PI * 2,
-        size: 0.9 + Math.random() * 1.6,
+    const VERT_SRC = `#version 300 es
+      in vec2 aPos;
+      out vec2 vUv;
+      void main() {
+        vUv = aPos;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+
+    const FRAG_SRC = `#version 300 es
+      precision highp float;
+
+      in vec2 vUv;
+      out vec4 fragColor;
+
+      uniform float uTime;
+      uniform float uBass;
+      uniform float uMid;
+      uniform float uHigh;
+      uniform float uSpeakMix;   // 0 = idle/listening, 1 = speaking
+      uniform float uActiveMix;  // 0 = idle, 1 = active voice
+      uniform float uAgentMix;   // 0 = no running agents, 1 = agents running
+      uniform float uShock;      // 0..1 radial shockwave
+      uniform vec3 uShockColor;
+
+      // Fast smooth 3D value noise for silky domain-warped aurora flow
+      float hash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      float noise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+              mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+              mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }
+
+      float fbm(vec3 p) {
+        float v = 0.0;
+        float a = 0.52;
+        mat3 rot = mat3(
+           0.80,  0.60,  0.00,
+          -0.60,  0.80,  0.00,
+           0.00,  0.00,  1.00
+        );
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.03 + vec3(0.17, -0.23, 0.31);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      // ACES filmic tone mapping so luminous highlights turn pearlescent, never clipped neon
+      vec3 aces(vec3 x) {
+        const float a = 2.51;
+        const float b = 0.03;
+        const float c = 2.43;
+        const float d = 0.59;
+        const float e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+
+      void main() {
+        vec2 p = vUv;
+        float r = length(p);
+        float energy = clamp(uBass * 0.65 + uMid * 0.45 + uHigh * 0.25, 0.0, 1.4);
+
+        // Dynamic sphere radius with subtle organic breathing + audio deformation
+        float angle = atan(p.y, p.x);
+        float ripple =
+          sin(angle * 3.0 + uTime * 2.1) * (0.014 + uMid * 0.055) +
+          cos(angle * 5.0 - uTime * 2.8) * (0.009 + uHigh * 0.042) +
+          sin(angle * 2.0 - uTime * 1.3) * (0.010 + uBass * 0.038);
+
+        float sphereR = 0.465 + uBass * 0.055 + ripple * (0.35 + uActiveMix * 0.65);
+
+        // Smooth palette transitions across states
+        vec3 idleDeep    = vec3(0.06, 0.14, 0.38);
+        vec3 idleMid     = vec3(0.24, 0.44, 0.95);
+        vec3 idleBright  = vec3(0.68, 0.86, 1.00);
+
+        vec3 listenDeep  = vec3(0.03, 0.22, 0.48);
+        vec3 listenMid   = vec3(0.14, 0.72, 0.98);
+        vec3 listenBright= vec3(0.80, 0.96, 1.00);
+
+        vec3 speakDeep   = vec3(0.02, 0.26, 0.34);
+        vec3 speakMid    = vec3(0.14, 0.88, 0.66);
+        vec3 speakBright = vec3(0.95, 0.99, 0.88);
+
+        vec3 baseDeep   = mix(idleDeep, listenDeep, uActiveMix);
+        vec3 baseMid    = mix(idleMid, listenMid, uActiveMix);
+        vec3 baseBright = mix(idleBright, listenBright, uActiveMix);
+
+        vec3 cDeep   = mix(baseDeep, speakDeep, uSpeakMix);
+        vec3 cMid    = mix(baseMid, speakMid, uSpeakMix);
+        vec3 cBright = mix(baseBright, speakBright, uSpeakMix);
+
+        // Subtle royal violet nebula vein when coding agents are actively running
+        vec3 agentViolet = vec3(0.62, 0.36, 0.98);
+
+        // Soft volumetric outer aura bloom
+        float distOutside = max(0.0, r - sphereR);
+        float halo = exp(-distOutside * (4.6 - energy * 1.1));
+        float haloWide = exp(-r * 2.15);
+        vec3 col = cMid * halo * (0.32 + energy * 0.48) + cDeep * haloWide * 0.35;
+        col += agentViolet * halo * uAgentMix * 0.24;
+
+        // Inside the glowing 3D liquid-glass orb
+        if (r < sphereR + 0.025) {
+          float normR = clamp(r / sphereR, 0.0, 1.0);
+          float z = sqrt(max(0.0001, 1.0 - normR * normR));
+          vec3 N = normalize(vec3(p / sphereR, z));
+
+          // Slow 3D rotation of the internal fluid field
+          float t = uTime * (0.42 + energy * 0.75);
+          float ct = cos(t * 0.45);
+          float st = sin(t * 0.45);
+          vec3 rp = vec3(N.x * ct - N.z * st, N.y, N.x * st + N.z * ct);
+
+          // Two-stage domain-warped FBM for silky molten aurora ribbons
+          vec3 q = vec3(
+            fbm(rp * 2.2 + vec3(0.0, t * 0.35, 0.0)),
+            fbm(rp * 2.2 + vec3(5.2, 1.3, -t * 0.30)),
+            fbm(rp * 2.2 + vec3(-2.8, t * 0.25, 3.1))
+          );
+
+          vec3 warp = rp * (2.6 + uMid * 1.3) + q * (1.7 + energy * 0.95);
+          float f1 = fbm(warp + vec3(t * 0.22, -t * 0.18, 0.0));
+          float f2 = fbm(warp * 1.45 - vec3(0.0, t * 0.32, t * 0.15));
+
+          // Luminous internal silk filaments
+          float ribbon1 = smoothstep(0.32, 0.76, f1);
+          float ribbon2 = smoothstep(0.42, 0.84, f2);
+          float coreGlow = pow(z, 1.55);
+
+          // Fresnel glass rim + subtle prismatic chromatic dispersion
+          float fresnel = pow(1.0 - z, 2.6);
+          vec3 prism = vec3(
+            0.55 + 0.45 * sin(angle * 2.0 + uTime * 0.9),
+            0.65 + 0.35 * sin(angle * 2.0 + uTime * 0.9 + 2.094),
+            0.75 + 0.25 * sin(angle * 2.0 + uTime * 0.9 + 4.188)
+          );
+
+          // Specular studio key-light + rim-light
+          vec3 lightDir = normalize(vec3(-0.45, 0.55, 0.72));
+          vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+          float spec = pow(max(dot(N, halfVec), 0.0), 42.0);
+          float diff = max(dot(N, lightDir), 0.0);
+
+          vec3 orbCol = cDeep * (0.55 + diff * 0.35);
+          orbCol = mix(orbCol, cMid, ribbon1 * (0.78 + energy * 0.35));
+          orbCol += cBright * ribbon2 * (0.48 + energy * 0.72) * (0.5 + coreGlow * 0.7);
+          orbCol += agentViolet * smoothstep(0.45, 0.85, q.x) * uAgentMix * 0.55;
+
+          // Bright hot plasma heart driven by voice amplitude
+          orbCol += cBright * pow(coreGlow, 2.4) * (0.28 + energy * 0.95);
+
+          // Liquid glass Fresnel edge + subtle prismatic sheen
+          orbCol += mix(cBright, prism, 0.32) * fresnel * (1.15 + uHigh * 1.1 + energy * 0.45);
+          orbCol += vec3(1.0) * spec * (0.55 + uHigh * 0.4);
+
+          // Anti-aliased glass edge blend into outer aura
+          float edgeMask = 1.0 - smoothstep(sphereR - 0.018, sphereR + 0.014, r);
+          col = mix(col, orbCol, edgeMask);
+        }
+
+        // Shockwave ring on interruption or agent dispatch
+        if (uShock < 0.99) {
+          float swR = sphereR * (0.85 + uShock * 1.35);
+          float swBand = exp(-pow((r - swR) * 26.0, 2.0));
+          col += uShockColor * swBand * (1.0 - uShock) * 1.4;
+        }
+
+        // Filmic ACES tone mapping + clean alpha fade to viewport edge
+        col = aces(col);
+        float alpha = clamp(max(max(col.r, col.g), col.b) * 1.65, 0.0, 1.0);
+        alpha *= 1.0 - smoothstep(0.84, 1.0, r);
+        fragColor = vec4(col, alpha);
+      }
+    `;
+
+    function initWebGLOrb() {
+      const gl = glCanvas.getContext("webgl2", {
+        alpha: true,
+        antialias: true,
+        premultipliedAlpha: false,
       });
+      if (!gl) return null;
+
+      function compile(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          console.error("Shader compile error:", gl.getShaderInfoLog(shader));
+          return null;
+        }
+        return shader;
+      }
+
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      if (!vs || !fs) return null;
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error("Program link error:", gl.getProgramInfoLog(prog));
+        return null;
+      }
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW,
+      );
+
+      const loc = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      gl.useProgram(prog);
+      return {
+        gl,
+        uTime: gl.getUniformLocation(prog, "uTime"),
+        uBass: gl.getUniformLocation(prog, "uBass"),
+        uMid: gl.getUniformLocation(prog, "uMid"),
+        uHigh: gl.getUniformLocation(prog, "uHigh"),
+        uSpeakMix: gl.getUniformLocation(prog, "uSpeakMix"),
+        uActiveMix: gl.getUniformLocation(prog, "uActiveMix"),
+        uAgentMix: gl.getUniformLocation(prog, "uAgentMix"),
+        uShock: gl.getUniformLocation(prog, "uShock"),
+        uShockColor: gl.getUniformLocation(prog, "uShockColor"),
+      };
     }
 
-    let smoothEnergy = 0;
-    let smoothMic = 0;
-    let smoothSpk = 0;
-    let runningTaskCount = 0;
+    const webgl = initWebGLOrb();
+    const octx = overlayCanvas.getContext("2d");
 
-    function resizeCanvas() {
-      const rect = orbCanvas.getBoundingClientRect();
+    // Delicate floating light motes orbiting the glass sphere
+    const motes = Array.from({ length: 44 }, (_, i) => ({
+      angle: (i / 44) * Math.PI * 2,
+      radius: 0.52 + Math.random() * 0.24,
+      speed: (0.08 + Math.random() * 0.18) * (i % 2 === 0 ? 1 : -1),
+      tilt: 0.35 + Math.random() * 0.65,
+      phase: Math.random() * Math.PI * 2,
+      size: 0.8 + Math.random() * 1.4,
+    }));
+
+    let smoothBass = 0;
+    let smoothMid = 0;
+    let smoothHigh = 0;
+    let speakMix = 0;
+    let activeMix = 0;
+    let agentMix = 0;
+
+    function syncCanvasSizes() {
+      const rect = glCanvas.getBoundingClientRect();
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(240, Math.round(rect.width * dpr));
-      const h = Math.max(240, Math.round(rect.height * dpr));
-      if (orbCanvas.width !== w || orbCanvas.height !== h) {
-        orbCanvas.width = w;
-        orbCanvas.height = h;
+      const w = Math.max(260, Math.round(rect.width * dpr));
+      const h = Math.max(260, Math.round(rect.height * dpr));
+      if (glCanvas.width !== w || glCanvas.height !== h) {
+        glCanvas.width = w;
+        glCanvas.height = h;
+        overlayCanvas.width = w;
+        overlayCanvas.height = h;
       }
+      return { w, h, dpr };
     }
 
-    function sampleAnalyser(analyser, buf) {
-      if (!analyser || !buf) return { level: 0, bins: null };
+    function readBands(analyser, buf) {
+      if (!analyser || !buf) return { bass: 0, mid: 0, high: 0, bins: null };
       analyser.getByteFrequencyData(buf);
-      let sum = 0;
-      const usable = Math.min(48, buf.length);
-      for (let i = 0; i < usable; i++) {
-        sum += buf[i];
-      }
-      return { level: sum / (usable * 255), bins: buf };
+      let b = 0;
+      let m = 0;
+      let hi = 0;
+      for (let i = 1; i < 8; i++) b += buf[i];
+      for (let i = 8; i < 28; i++) m += buf[i];
+      for (let i = 28; i < 64; i++) hi += buf[i];
+      return {
+        bass: b / (7 * 255),
+        mid: m / (20 * 255),
+        high: hi / (36 * 255),
+        bins: buf,
+      };
     }
 
-    function spawnShockwave(color) {
-      shockwaves.push({ progress: 0, color });
+    function triggerShockwave(rgbFloat) {
+      shockProgress = 0.0;
+      shockColor = rgbFloat;
     }
 
-    function drawOrb(nowMs) {
-      resizeCanvas();
-      const t = nowMs * 0.001;
-      const w = orbCanvas.width;
-      const h = orbCanvas.height;
+    function drawOverlay(w, h, t, bass, mid, high, bins) {
+      octx.clearRect(0, 0, w, h);
       const cx = w / 2;
       const cy = h / 2;
-      const baseR = Math.min(w, h) * 0.255;
+      const half = Math.min(w, h) * 0.5;
+      const energy = Math.min(1, bass * 0.7 + mid * 0.5);
 
-      ctx.clearRect(0, 0, w, h);
+      const colRgb = speakMix > 0.5
+        ? [110, 231, 183]
+        : activeMix > 0.5
+          ? [125, 211, 252]
+          : [165, 180, 252];
 
-      const micSample = voiceActive ? sampleAnalyser(micAnalyser, micFreqData) : { level: 0, bins: null };
-      const spkSample = activeSources.size > 0 ? sampleAnalyser(speakerAnalyser, speakerFreqData) : { level: 0, bins: null };
-
-      smoothMic += (micSample.level - smoothMic) * 0.22;
-      smoothSpk += (spkSample.level - smoothSpk) * 0.25;
-
-      const isSpeaking = voiceMode === "speaking" || smoothSpk > 0.04;
-      const targetEnergy = isSpeaking
-        ? Math.min(1, smoothSpk * 2.4 + 0.12)
-        : voiceActive
-          ? Math.min(1, smoothMic * 2.6 + 0.06)
-          : 0.03;
-
-      smoothEnergy += (targetEnergy - smoothEnergy) * 0.16;
-
-      // Palette shifts smoothly between Idle (deep sapphire), Listening (electric cyan/indigo),
-      // Speaking (emerald/cyan plasma), and Agents Running (subtle violet accent)
-      const primaryRgb = isSpeaking
-        ? [52, 211, 153]
-        : voiceActive
-          ? [56, 189, 248]
-          : [99, 102, 241];
-
-      const secondaryRgb = isSpeaking
-        ? [56, 189, 248]
-        : runningTaskCount > 0
-          ? [167, 139, 250]
-          : [99, 102, 241];
-
-      const rgba = (rgb, a) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`;
-
-      // 1. Ambient outer bloom
-      const bloomR = baseR * (1.85 + smoothEnergy * 0.55);
-      const bloom = ctx.createRadialGradient(cx, cy, baseR * 0.15, cx, cy, bloomR);
-      bloom.addColorStop(0, rgba(primaryRgb, 0.26 + smoothEnergy * 0.22));
-      bloom.addColorStop(0.5, rgba(secondaryRgb, 0.09 + smoothEnergy * 0.08));
-      bloom.addColorStop(1, "rgba(5, 7, 12, 0)");
-      ctx.fillStyle = bloom;
-      ctx.beginPath();
-      ctx.arc(cx, cy, bloomR, 0, Math.PI * 2);
-      ctx.fill();
-
-      // 2. Subtle HUD telemetry arcs
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.lineWidth = Math.max(1, w * 0.0022);
-
-      // Outer dashed ring (rotates faster when agents are running)
-      const hudR1 = baseR * (1.42 + smoothEnergy * 0.08);
-      ctx.save();
-      ctx.rotate(t * (runningTaskCount > 0 ? 0.55 : 0.14));
-      ctx.strokeStyle = rgba(secondaryRgb, runningTaskCount > 0 ? 0.38 : 0.15);
-      ctx.setLineDash([baseR * 0.18, baseR * 0.14, baseR * 0.05, baseR * 0.12]);
-      ctx.beginPath();
-      ctx.arc(0, 0, hudR1, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-
-      // Inner counter-rotating arc
-      const hudR2 = baseR * (1.24 + smoothEnergy * 0.05);
-      ctx.save();
-      ctx.rotate(-t * 0.22);
-      ctx.strokeStyle = rgba(primaryRgb, 0.22 + smoothEnergy * 0.2);
-      ctx.setLineDash([baseR * 0.45, baseR * 0.55]);
-      ctx.beginPath();
-      ctx.arc(0, 0, hudR2, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-      ctx.restore();
-
-      // 3. Radial audio frequency halo (64 bars)
-      const activeBins = isSpeaking ? spkSample.bins : micSample.bins;
-      const barCount = 64;
-      ctx.save();
-      ctx.translate(cx, cy);
-      for (let i = 0; i < barCount; i++) {
-        const angle = (i / barCount) * Math.PI * 2 + t * 0.12;
-        const binIdx = Math.floor((i % 32) * 1.2);
-        const binVal = activeBins ? activeBins[binIdx] / 255 : 0;
-        const idleWave = (Math.sin(t * 2.4 + i * 0.45) * 0.5 + 0.5) * (voiceActive ? 0.08 : 0.03);
-        const amp = Math.max(idleWave, binVal * 0.85);
-        const rInner = baseR * (1.07 + smoothEnergy * 0.06);
-        const rOuter = rInner + baseR * (0.04 + amp * 0.34);
-
-        ctx.strokeStyle = rgba(i % 2 === 0 ? primaryRgb : secondaryRgb, 0.22 + amp * 0.72);
-        ctx.lineWidth = Math.max(1.5, w * 0.0032);
-        ctx.lineCap = "round";
-        ctx.beginPath();
-        ctx.moveTo(Math.cos(angle) * rInner, Math.sin(angle) * rInner);
-        ctx.lineTo(Math.cos(angle) * rOuter, Math.sin(angle) * rOuter);
-        ctx.stroke();
+      // 1. Hairline silky audio-reactive waveform ring floating outside the glass rim
+      const points = 128;
+      const baseRing = half * (0.56 + bass * 0.06);
+      octx.save();
+      octx.beginPath();
+      for (let i = 0; i <= points; i++) {
+        const idx = i % points;
+        const a = (idx / points) * Math.PI * 2;
+        const bin = bins ? bins[Math.floor((idx / points) * 44) + 2] / 255 : 0;
+        const harmonic =
+          Math.sin(a * 4 + t * 1.9) * (0.008 + mid * 0.025) +
+          Math.cos(a * 7 - t * 2.4) * (0.004 + high * 0.022);
+        const r = baseRing + half * (harmonic + bin * 0.065);
+        const x = cx + Math.cos(a) * r;
+        const y = cy + Math.sin(a) * r;
+        if (i === 0) octx.moveTo(x, y);
+        else octx.lineTo(x, y);
       }
-      ctx.restore();
+      octx.closePath();
+      octx.strokeStyle = `rgba(${colRgb[0]}, ${colRgb[1]}, ${colRgb[2]}, ${0.14 + energy * 0.38})`;
+      octx.lineWidth = Math.max(1, w * 0.0018);
+      octx.stroke();
 
-      // 4. Layered liquid plasma ribbons (3 intersecting harmonic blobs)
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      const layers = [
-        { freq: 3, speed: 1.6, amp: 0.11, scale: 0.96, color: primaryRgb, alpha: 0.32 },
-        { freq: 5, speed: -2.1, amp: 0.09, scale: 0.88, color: secondaryRgb, alpha: 0.28 },
-        { freq: 4, speed: 2.7, amp: 0.07, scale: 0.76, color: [224, 242, 254], alpha: 0.22 },
-      ];
-
-      for (const layer of layers) {
-        const steps = 96;
-        const rBase = baseR * layer.scale * (1 + smoothEnergy * 0.16);
-        const distort = baseR * layer.amp * (0.35 + smoothEnergy * 1.9);
-
-        ctx.beginPath();
-        for (let i = 0; i <= steps; i++) {
-          const a = (i / steps) * Math.PI * 2;
-          const wave =
-            Math.sin(a * layer.freq + t * layer.speed) * 0.6 +
-            Math.cos(a * (layer.freq + 2) - t * layer.speed * 0.7) * 0.4;
-          const r = rBase + wave * distort;
-          const x = cx + Math.cos(a) * r;
-          const y = cy + Math.sin(a) * r;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-
-        const grad = ctx.createRadialGradient(
-          cx - baseR * 0.22,
-          cy - baseR * 0.22,
-          baseR * 0.08,
-          cx,
-          cy,
-          rBase + distort,
-        );
-        grad.addColorStop(0, rgba([255, 255, 255], layer.alpha + smoothEnergy * 0.25));
-        grad.addColorStop(0.55, rgba(layer.color, layer.alpha + smoothEnergy * 0.18));
-        grad.addColorStop(1, rgba(layer.color, 0.02));
-        ctx.fillStyle = grad;
-        ctx.fill();
-
-        ctx.strokeStyle = rgba(layer.color, 0.45 + smoothEnergy * 0.35);
-        ctx.lineWidth = Math.max(1, w * 0.0024);
-        ctx.stroke();
+      // 2. Delicate orbiting dust motes (catch light as they drift)
+      for (const m of motes) {
+        const a = m.angle + t * m.speed * (1 + energy * 1.6);
+        const orbitR = half * (m.radius + energy * 0.07);
+        const x = cx + Math.cos(a) * orbitR;
+        const y = cy + Math.sin(a) * orbitR * m.tilt + Math.sin(t * 1.4 + m.phase) * half * 0.04;
+        const twinkle = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.5 + m.phase));
+        const alpha = twinkle * (0.16 + energy * 0.45);
+        octx.fillStyle = `rgba(240, 249, 255, ${alpha})`;
+        octx.beginPath();
+        octx.arc(x, y, m.size * (w / 700 + 0.45), 0, Math.PI * 2);
+        octx.fill();
       }
-
-      // 5. 3D orbiting particle lattice
-      const rotY = t * (0.45 + smoothEnergy * 1.3);
-      const rotX = Math.sin(t * 0.35) * 0.4;
-      const cosY = Math.cos(rotY);
-      const sinY = Math.sin(rotY);
-      const cosX = Math.cos(rotX);
-      const sinX = Math.sin(rotX);
-
-      for (const p of particles) {
-        const pulse = 1 + Math.sin(t * 3 + p.seed) * 0.05 + smoothEnergy * 0.26;
-        const r = baseR * 0.86 * pulse;
-        const x0 = r * Math.sin(p.phi) * Math.cos(p.theta);
-        const y0 = r * Math.cos(p.phi);
-        const z0 = r * Math.sin(p.phi) * Math.sin(p.theta);
-
-        // Rotate Y then X
-        const x1 = x0 * cosY - z0 * sinY;
-        const z1 = x0 * sinY + z0 * cosY;
-        const y2 = y0 * cosX - z1 * sinX;
-        const z2 = y0 * sinX + z1 * cosX;
-
-        const depth = (z2 + r * 1.5) / (r * 3);
-        const alpha = Math.max(0.08, Math.min(0.95, depth * (0.55 + smoothEnergy * 0.6)));
-        const px = cx + x1;
-        const py = cy + y2;
-        const pr = p.size * (0.65 + depth * 0.85) * (w / 700 + 0.5);
-
-        ctx.fillStyle = rgba(depth > 0.55 ? [240, 249, 255] : primaryRgb, alpha);
-        ctx.beginPath();
-        ctx.arc(px, py, pr, 0, Math.PI * 2);
-        ctx.fill();
-      }
-
-      // 6. Shockwaves (barge-in interrupt / task dispatch pulse)
-      for (let i = shockwaves.length - 1; i >= 0; i--) {
-        const sw = shockwaves[i];
-        sw.progress += 0.032;
-        if (sw.progress >= 1) {
-          shockwaves.splice(i, 1);
-          continue;
-        }
-        const radius = baseR * (0.9 + sw.progress * 1.35);
-        const alpha = (1 - sw.progress) * 0.85;
-        ctx.strokeStyle = rgba(sw.color, alpha);
-        ctx.lineWidth = Math.max(2, (1 - sw.progress) * w * 0.008);
-        ctx.beginPath();
-        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      ctx.restore();
-      requestAnimationFrame(drawOrb);
+      octx.restore();
     }
 
-    requestAnimationFrame(drawOrb);
+    function animate(nowMs) {
+      const { w, h } = syncCanvasSizes();
+      const t = nowMs * 0.001;
+
+      const mic = voiceActive ? readBands(micAnalyser, micFreqData) : { bass: 0, mid: 0, high: 0, bins: null };
+      const spk = activeSources.size > 0 ? readBands(speakerAnalyser, speakerFreqData) : { bass: 0, mid: 0, high: 0, bins: null };
+
+      const isSpeaking = voiceMode === "speaking" || spk.bass + spk.mid > 0.05;
+      const targetBass = isSpeaking ? spk.bass * 2.2 : mic.bass * 2.4;
+      const targetMid  = isSpeaking ? spk.mid * 2.4  : mic.mid * 2.5;
+      const targetHigh = isSpeaking ? spk.high * 2.4 : mic.high * 2.4;
+
+      smoothBass += (Math.min(1.2, targetBass) - smoothBass) * 0.2;
+      smoothMid  += (Math.min(1.2, targetMid)  - smoothMid)  * 0.22;
+      smoothHigh += (Math.min(1.2, targetHigh) - smoothHigh) * 0.24;
+
+      speakMix  += ((isSpeaking ? 1 : 0) - speakMix) * 0.08;
+      activeMix += ((voiceActive ? 1 : 0) - activeMix) * 0.08;
+      agentMix  += ((runningTaskCount > 0 ? 1 : 0) - agentMix) * 0.06;
+
+      if (shockProgress < 1.0) {
+        shockProgress = Math.min(1.0, shockProgress + 0.028);
+      }
+
+      if (webgl) {
+        const { gl } = webgl;
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(webgl.uTime, t);
+        gl.uniform1f(webgl.uBass, smoothBass);
+        gl.uniform1f(webgl.uMid, smoothMid);
+        gl.uniform1f(webgl.uHigh, smoothHigh);
+        gl.uniform1f(webgl.uSpeakMix, speakMix);
+        gl.uniform1f(webgl.uActiveMix, activeMix);
+        gl.uniform1f(webgl.uAgentMix, agentMix);
+        gl.uniform1f(webgl.uShock, shockProgress);
+        gl.uniform3fv(webgl.uShockColor, shockColor);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+      }
+
+      drawOverlay(w, h, t, smoothBass, smoothMid, smoothHigh, isSpeaking ? spk.bins : mic.bins);
+      requestAnimationFrame(animate);
+    }
+
+    requestAnimationFrame(animate);
 
     // =========================================================================
     // UI Helpers
@@ -1105,6 +1276,20 @@
       voiceLabel.textContent = labelText;
     }
 
+    function toggleDemoMode() {
+      document.body.classList.toggle("demo-mode");
+      const active = document.body.classList.contains("demo-mode");
+      demoModeBtn.classList.toggle("ghost-active", active);
+      demoModeBtn.textContent = active ? "Exit cinema" : "Cinema";
+    }
+
+    demoModeBtn.addEventListener("click", toggleDemoMode);
+    window.addEventListener("keydown", (e) => {
+      if (e.key.toLowerCase() === "f" && document.activeElement?.tagName !== "INPUT") {
+        toggleDemoMode();
+      }
+    });
+
     function appendTranscript(role, text) {
       if (!text) return;
 
@@ -1116,7 +1301,7 @@
         wrapper.className = `msg ${role}`;
         const label = document.createElement("div");
         label.className = "msg-role";
-        label.textContent = role === "user" ? "You" : "Jarvis";
+        label.textContent = role === "user" ? "You" : "Assistant";
         const body = document.createElement("div");
         body.textContent = text;
         wrapper.appendChild(label);
@@ -1160,12 +1345,17 @@
 
         const badges = document.createElement("div");
         badges.className = "task-badges";
-        const statusLabel = task.status === "pending_approval" ? "needs approval" : task.status;
-        badges.innerHTML = `
-          <span>${task.id}</span>
-          <span class="badge ${task.agent}">${task.agent}</span>
-          <span class="status ${task.status}">${statusLabel}</span>
-        `;
+
+        const idSpan = document.createElement("span");
+        idSpan.textContent = task.id;
+        const agentSpan = document.createElement("span");
+        agentSpan.className = `badge ${task.agent}`;
+        agentSpan.textContent = task.agent;
+        const statusSpan = document.createElement("span");
+        statusSpan.className = `status ${task.status}`;
+        statusSpan.textContent = task.status === "pending_approval" ? "needs approval" : task.status;
+
+        badges.append(idSpan, agentSpan, statusSpan);
         head.appendChild(badges);
 
         const actions = document.createElement("div");
@@ -1465,7 +1655,7 @@
         ...(requestId ? {} : { text: "Here is a snapshot of my current screen." }),
       }));
       flashPill(snapshotPill);
-      spawnShockwave([52, 211, 153]);
+      triggerShockwave([0.22, 0.92, 0.68]);
     }
 
     // =========================================================================
@@ -1564,6 +1754,16 @@
         approvalToggle.checked = Boolean(msg.config.requireApproval);
         if (msg.config.voiceName) voiceSelect.value = msg.config.voiceName;
 
+        if (Array.isArray(msg.config.agents) && msg.config.agents.length > 0) {
+          manualAgent.innerHTML = "";
+          for (const agent of msg.config.agents) {
+            const opt = document.createElement("option");
+            opt.value = agent.name;
+            opt.textContent = agent.label || agent.name;
+            manualAgent.appendChild(opt);
+          }
+        }
+
         manualRepo.innerHTML = `<option value="">workspace</option>`;
         for (const repo of msg.config.repos) {
           const opt = document.createElement("option");
@@ -1591,7 +1791,7 @@
           setVoiceMode("connecting", "CONNECTING");
         } else if (msg.status === "connected") {
           setVoiceMode("listening", "LISTENING");
-          spawnShockwave([56, 189, 248]);
+          triggerShockwave([0.22, 0.74, 0.97]);
         } else {
           if (voiceActive) stopVoice();
         }
@@ -1611,7 +1811,7 @@
       if (msg.type === "interrupted") {
         stopPlayback();
         flashPill(interruptPill);
-        spawnShockwave([251, 191, 36]);
+        triggerShockwave([0.99, 0.75, 0.18]);
         resetTranscriptTurn();
         return;
       }
@@ -1630,7 +1830,7 @@
         const prev = tasks.get(msg.task.id);
         tasks.set(msg.task.id, msg.task);
         if (!prev || (prev.status !== msg.task.status && msg.task.status === "running")) {
-          spawnShockwave([167, 139, 250]);
+          triggerShockwave([0.65, 0.45, 0.99]);
         }
         renderTasks();
         return;

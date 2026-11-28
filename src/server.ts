@@ -44,13 +44,11 @@ export function createAppServer(
   taskManager: TaskManager,
   workspaceContext: WorkspaceContext,
 ): Server {
-  const indexHtml = readFileSync(PUBLIC_INDEX_PATH, "utf8");
-
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = req.url ?? "/";
     if (url === "/" || url === "/index.html") {
       res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
-      res.end(indexHtml);
+      res.end(readFileSync(PUBLIC_INDEX_PATH, "utf8"));
       return;
     }
 
