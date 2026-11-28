@@ -1,10 +1,11 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 
 export type VoiceProviderName = "gemini" | "openai";
 
 export interface AppConfig {
+  projectRoot: string;
   defaultVoiceProvider: VoiceProviderName;
   geminiApiKey: string;
   geminiLiveModel: string;
@@ -21,10 +22,29 @@ export interface AppConfig {
   requireApproval: boolean;
   silenceDurationMs: number | null;
   thinkingBudget: number | null;
+  taskTimeoutMs: number;
+  maxConcurrentTasks: number;
   port: number;
   claudePermissionMode: string;
   codexSandboxMode: string;
+  agyMode: string;
 }
+
+const BASE_ENV_KEYS = [
+  "HOME",
+  "USER",
+  "LOGNAME",
+  "SHELL",
+  "TERM",
+  "LANG",
+  "LC_ALL",
+  "TMPDIR",
+  "XDG_CONFIG_HOME",
+  "XDG_DATA_HOME",
+  "XDG_CACHE_HOME",
+  "NODE_EXTRA_CA_CERTS",
+  "SSL_CERT_FILE",
+];
 
 export function loadDotEnv(filePath = resolve(process.cwd(), ".env")): void {
   if (!existsSync(filePath)) return;
@@ -69,10 +89,18 @@ function parseBoolean(raw: string | undefined, fallback: boolean): boolean {
 }
 
 export function loadConfig(): AppConfig {
-  loadDotEnv();
+  const projectRoot = process.cwd();
+  loadDotEnv(resolve(projectRoot, ".env"));
 
+  // Default target workspace to ./workspace (isolated from bridge src/ and .env).
   const workspaceRaw = process.env.WORKSPACE_DIR?.trim();
-  const workspaceDir = workspaceRaw ? resolve(expandHome(workspaceRaw)) : process.cwd();
+  const workspaceDir = workspaceRaw
+    ? resolve(expandHome(workspaceRaw))
+    : resolve(projectRoot, "workspace");
+
+  if (!workspaceRaw && !existsSync(workspaceDir)) {
+    mkdirSync(workspaceDir, { recursive: true });
+  }
 
   const reposRootRaw = process.env.REPOS_ROOT?.trim();
   const reposRoot = reposRootRaw ? resolve(expandHome(reposRootRaw)) : null;
@@ -82,27 +110,22 @@ export function loadConfig(): AppConfig {
     new Set([workspaceDir, ...(reposRoot ? [reposRoot] : []), ...extraAllowedRoots]),
   );
 
-  const localSkillsDir = resolve(workspaceDir, "skills");
-  const localClaudeSkillsDir = resolve(workspaceDir, ".claude/skills");
+  // Repo-local ./skills plus any extra SKILLS_DIRS configured in .env.
+  const localSkillsDir = resolve(projectRoot, "skills");
+  const workspaceSkillsDir = resolve(workspaceDir, ".claude/skills");
   const extraSkillsDirs = parseCsvPaths(process.env.SKILLS_DIRS);
   const skillsDirs = Array.from(
-    new Set([localSkillsDir, localClaudeSkillsDir, ...extraSkillsDirs].filter(existsSync)),
+    new Set([localSkillsDir, workspaceSkillsDir, ...extraSkillsDirs].filter(existsSync)),
   );
 
-  const localContextDir = resolve(workspaceDir, "context");
+  // Repo-local ./context plus any extra CONTEXT_DIRS configured in .env.
+  const localContextDir = resolve(projectRoot, "context");
   const extraContextDirs = parseCsvPaths(process.env.CONTEXT_DIRS);
   const contextDirs = Array.from(
     new Set([localContextDir, ...extraContextDirs].filter(existsSync)),
   );
 
-  const extraContextFiles = parseCsvPaths(process.env.CONTEXT_FILES);
-  const defaultContextFiles = [
-    resolve(workspaceDir, "CLAUDE.md"),
-    resolve(workspaceDir, "AGENTS.md"),
-  ];
-  const contextFiles = Array.from(
-    new Set([...defaultContextFiles, ...extraContextFiles].filter(existsSync)),
-  );
+  const contextFiles = parseCsvPaths(process.env.CONTEXT_FILES).filter(existsSync);
 
   const geminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
   const openaiApiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
@@ -125,6 +148,7 @@ export function loadConfig(): AppConfig {
     thinkingRaw !== undefined && thinkingRaw !== "" ? Number.parseInt(thinkingRaw, 10) : Number.NaN;
 
   return {
+    projectRoot,
     defaultVoiceProvider,
     geminiApiKey,
     geminiLiveModel:
@@ -142,13 +166,23 @@ export function loadConfig(): AppConfig {
     requireApproval: parseBoolean(process.env.REQUIRE_APPROVAL, true),
     silenceDurationMs: Number.isNaN(silenceRaw) ? null : Math.max(300, silenceRaw),
     thinkingBudget: Number.isNaN(parsedThinking) ? null : parsedThinking,
+    taskTimeoutMs: 600_000,
+    maxConcurrentTasks: 4,
     port: Number.isNaN(portRaw) ? 3000 : portRaw,
     claudePermissionMode: process.env.CLAUDE_PERMISSION_MODE?.trim() || "acceptEdits",
     codexSandboxMode: process.env.CODEX_SANDBOX_MODE?.trim() || "workspace-write",
+    agyMode: process.env.AGY_MODE?.trim() || "accept-edits",
   };
 }
 
-export function buildChildEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+/**
+ * Build a minimal, allowlisted child environment for a coding agent.
+ * Prevents leaking GEMINI_API_KEY or unrelated tokens into spawned processes.
+ */
+export function buildAgentEnv(
+  allowlist: string[],
+  baseEnv: NodeJS.ProcessEnv = process.env,
+): NodeJS.ProcessEnv {
   const extraDirs = [resolve(homedir(), ".local", "bin"), "/opt/homebrew/bin", "/usr/local/bin"];
   const currentPath = baseEnv.PATH ?? "";
   const parts = currentPath.split(":").filter(Boolean);
@@ -158,12 +192,18 @@ export function buildChildEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.
     }
   }
 
-  // Strip the voice bridge's own Gemini API key so coding agents do not inherit it unnecessarily.
-  const sanitized = Object.fromEntries(
-    Object.entries(baseEnv).filter(([key]) => key !== "GEMINI_API_KEY"),
-  );
-  return {
-    ...sanitized,
+  const env: NodeJS.ProcessEnv = {
     PATH: parts.join(":"),
   };
+
+  const allowedKeys = new Set([...BASE_ENV_KEYS, ...allowlist]);
+  // Never pass GEMINI_API_KEY to child agents unless explicitly allowlisted by that adapter.
+  for (const key of allowedKeys) {
+    const val = baseEnv[key];
+    if (val !== undefined) {
+      env[key] = val;
+    }
+  }
+
+  return env;
 }

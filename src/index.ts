@@ -15,9 +15,13 @@ const workspaceContext = new WorkspaceContext({
 
 const taskManager = new TaskManager({
   workspaceDir: config.workspaceDir,
+  allowedRoots: workspaceContext.snapshot.allowedRoots,
   claudePermissionMode: config.claudePermissionMode,
   codexSandboxMode: config.codexSandboxMode,
+  agyMode: config.agyMode,
   requireApproval: config.requireApproval,
+  taskTimeoutMs: config.taskTimeoutMs,
+  maxConcurrentTasks: config.maxConcurrentTasks,
 });
 
 const server = createAppServer(config, taskManager, workspaceContext);
@@ -30,7 +34,7 @@ server.listen(config.port, "127.0.0.1", () => {
   console.log(`Workspace: ${config.workspaceDir}`);
   console.log(`Approval:  ${config.requireApproval ? "required before dispatch" : "auto-run"}`);
   console.log(
-    `Context:   ${workspaceContext.snapshot.repos.length} repos, ${workspaceContext.snapshot.skills.length} skills, ${workspaceContext.snapshot.contextSnippets.length} context files`,
+    `Context:   ${workspaceContext.snapshot.repos.length} repos, ${workspaceContext.snapshot.skills.length} skills, ${workspaceContext.snapshot.contextEntries.length} context files`,
   );
   if (!config.geminiApiKey && !config.openaiApiKey) {
     console.warn("Warning: Set GEMINI_API_KEY and/or OPENAI_API_KEY in .env to enable voice.");

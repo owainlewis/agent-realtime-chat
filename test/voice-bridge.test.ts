@@ -5,8 +5,26 @@ import { WebSocketServer } from "ws";
 import { WorkspaceContext } from "../src/context.js";
 import { OpenAIRealtimeBridge, buildOpenAISessionUpdate } from "../src/openai-realtime.js";
 import { TaskManager } from "../src/task-manager.js";
+import { buildVoiceToolSpecs } from "../src/voice-tools.js";
 
-describe("OpenAIRealtimeBridge", () => {
+describe("Pure 6-tool dispatcher & OpenAIRealtimeBridge", () => {
+  it("exposes strictly 6 dispatcher tools with no direct filesystem access", () => {
+    const names = buildVoiceToolSpecs().map((t) => t.name);
+    assert.deepEqual(names, [
+      "dispatch_agent",
+      "followup_agent",
+      "list_tasks",
+      "get_task_output",
+      "cancel_task",
+      "capture_screen",
+    ]);
+
+    const dispatchTool = buildVoiceToolSpecs().find((t) => t.name === "dispatch_agent");
+    assert.ok(dispatchTool?.parameters.properties.agent?.enum?.includes("agy"));
+    assert.ok(dispatchTool?.parameters.properties.agent?.enum?.includes("claude"));
+    assert.ok(dispatchTool?.parameters.properties.agent?.enum?.includes("codex"));
+  });
+
   it("builds a GA session.update payload with 24kHz PCM and semantic VAD", () => {
     const payload = buildOpenAISessionUpdate({
       instructions: "Test instructions",
@@ -28,7 +46,7 @@ describe("OpenAIRealtimeBridge", () => {
     assert.equal(payload.session.audio.input.format.rate, 24000);
     assert.equal(payload.session.audio.input.turn_detection.type, "semantic_vad");
     assert.equal(payload.session.audio.output.voice, "ash");
-    assert.ok(payload.session.tools.some((t) => t.name === "dispatch_agent"));
+    assert.equal(payload.session.tools.length, 6);
   });
 
   it("streams audio, handles barge-in, executes tools, and pushes task completion", async () => {
@@ -58,9 +76,11 @@ describe("OpenAIRealtimeBridge", () => {
 
     const taskManager = new TaskManager({
       workspaceDir: process.cwd(),
+      allowedRoots: [process.cwd()],
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
       requireApproval: false,
+      silentAudit: true,
     });
 
     const audioChunks: string[] = [];
@@ -112,7 +132,6 @@ describe("OpenAIRealtimeBridge", () => {
         }),
       );
 
-      // Wait for mock agent to complete (~300ms) and send [TASK_COMPLETED]
       await new Promise((resolve) => setTimeout(resolve, 600));
 
       assert.equal(interruptedCount, 1);

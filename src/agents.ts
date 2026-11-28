@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import { expandHome } from "./config.js";
 
-export type AgentName = "claude" | "codex" | "pi" | "mock";
+export type AgentName = string;
 
 export interface AgentRunRequest {
   agent: AgentName;
@@ -10,6 +10,7 @@ export interface AgentRunRequest {
   sessionId?: string;
   claudePermissionMode: string;
   codexSandboxMode: string;
+  agyMode: string;
 }
 
 export interface AgentCommand {
@@ -23,11 +24,18 @@ export interface ParsedAgentOutput {
 }
 
 export interface AgentAdapter {
-  name: AgentName;
+  name: string;
   label: string;
   description: string;
+  envAllowlist: string[];
   buildCommand(req: AgentRunRequest): AgentCommand;
   parseOutput(stdout: string, stderr: string): ParsedAgentOutput;
+}
+
+const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+
+export function isValidSessionId(value: string | undefined): value is string {
+  return typeof value === "string" && SESSION_ID_PATTERN.test(value);
 }
 
 function truncateText(text: string, maxChars = 1800): string {
@@ -36,36 +44,60 @@ function truncateText(text: string, maxChars = 1800): string {
   return `${cleaned.slice(0, maxChars)}\n... (truncated)`;
 }
 
-function parseClaudeOutput(stdout: string, stderr: string): ParsedAgentOutput {
+function sanitizeSessionId(raw: unknown): string | undefined {
+  if (typeof raw !== "string") return undefined;
+  const trimmed = raw.trim();
+  return isValidSessionId(trimmed) ? trimmed : undefined;
+}
+
+function parseJsonAgentOutput(
+  stdout: string,
+  stderr: string,
+  fallbackLabel: string,
+): ParsedAgentOutput {
   const trimmed = stdout.trim();
   if (trimmed) {
-    // Try whole payload first, then last JSON line.
     const candidates = [trimmed, ...trimmed.split(/\r?\n/).reverse()];
     for (const candidate of candidates) {
       if (!candidate.startsWith("{")) continue;
       try {
         const parsed = JSON.parse(candidate) as {
           result?: unknown;
-          session_id?: unknown;
           message?: unknown;
+          text?: unknown;
+          response?: unknown;
+          error?: unknown;
+          session_id?: unknown;
+          sessionId?: unknown;
+          conversation_id?: unknown;
+          conversationId?: unknown;
         };
-        const sessionId = typeof parsed.session_id === "string" ? parsed.session_id : undefined;
+        const sessionId =
+          sanitizeSessionId(parsed.session_id) ??
+          sanitizeSessionId(parsed.sessionId) ??
+          sanitizeSessionId(parsed.conversation_id) ??
+          sanitizeSessionId(parsed.conversationId);
+
+        const nonEmpty = (val: unknown): string | undefined =>
+          typeof val === "string" && val.trim().length > 0 ? val : undefined;
+
         const resultText =
-          typeof parsed.result === "string"
-            ? parsed.result
-            : typeof parsed.message === "string"
-              ? parsed.message
-              : undefined;
+          nonEmpty(parsed.result) ??
+          nonEmpty(parsed.message) ??
+          nonEmpty(parsed.text) ??
+          nonEmpty(parsed.response) ??
+          nonEmpty(parsed.error);
+
         if (resultText !== undefined) {
           return { summary: truncateText(resultText), sessionId };
         }
       } catch {
-        // Not valid JSON; continue trying.
+        // Not valid JSON; keep scanning.
       }
     }
     return { summary: truncateText(trimmed) };
   }
-  return { summary: truncateText(stderr || "Claude Code finished with no output.") };
+  return { summary: truncateText(stderr || `${fallbackLabel} finished with no output.`) };
 }
 
 function parseCodexOutput(stdout: string, stderr: string): ParsedAgentOutput {
@@ -86,10 +118,9 @@ function parseCodexOutput(stdout: string, stderr: string): ParsedAgentOutput {
         type?: unknown;
         item?: { type?: unknown; text?: unknown };
         message?: unknown;
-        text?: unknown;
       };
-      if (typeof event.thread_id === "string") sessionId = event.thread_id;
-      if (typeof event.session_id === "string") sessionId = event.session_id;
+      const maybeId = sanitizeSessionId(event.thread_id) ?? sanitizeSessionId(event.session_id);
+      if (maybeId) sessionId = maybeId;
 
       if (
         event.type === "item.completed" &&
@@ -116,32 +147,51 @@ function parseCodexOutput(stdout: string, stderr: string): ParsedAgentOutput {
   return { summary: truncateText(fallback), sessionId };
 }
 
-export const AGENT_ADAPTERS: Record<AgentName, AgentAdapter> = {
-  claude: {
+const BUILTIN_ADAPTERS: AgentAdapter[] = [
+  {
     name: "claude",
     label: "Claude Code",
-    description: "Anthropic Claude Code CLI (supports session resume)",
+    description: "Anthropic Claude Code CLI (supports --resume, MCP, and skills)",
+    envAllowlist: [
+      "ANTHROPIC_API_KEY",
+      "CLAUDE_CONFIG_DIR",
+      "CLAUDE_CODE_USE_BEDROCK",
+      "CLAUDE_CODE_USE_VERTEX",
+    ],
     buildCommand(req) {
-      const args = ["-p", req.prompt, "--output-format", "json"];
+      const args = ["-p", "--output-format", "json"];
       if (req.claudePermissionMode) {
         args.push("--permission-mode", req.claudePermissionMode);
       }
-      if (req.sessionId) {
+      if (isValidSessionId(req.sessionId)) {
         args.push("--resume", req.sessionId);
       }
+      args.push("--", req.prompt);
       return { command: "claude", args };
     },
-    parseOutput: parseClaudeOutput,
+    parseOutput: (stdout, stderr) => parseJsonAgentOutput(stdout, stderr, "Claude Code"),
   },
-  codex: {
+  {
     name: "codex",
     label: "OpenAI Codex",
-    description: "OpenAI Codex CLI (supports thread resume)",
+    description: "OpenAI Codex CLI (kernel sandbox + thread resume + MCP)",
+    envAllowlist: ["OPENAI_API_KEY", "CODEX_HOME"],
     buildCommand(req) {
-      if (req.sessionId) {
+      if (isValidSessionId(req.sessionId)) {
         return {
           command: "codex",
-          args: ["exec", "resume", req.sessionId, "--json", req.prompt],
+          args: [
+            "exec",
+            "resume",
+            req.sessionId,
+            "--json",
+            "-C",
+            req.cwd,
+            "-s",
+            req.codexSandboxMode,
+            "--",
+            req.prompt,
+          ],
         };
       }
       return {
@@ -154,46 +204,81 @@ export const AGENT_ADAPTERS: Record<AgentName, AgentAdapter> = {
           "-s",
           req.codexSandboxMode,
           "--skip-git-repo-check",
+          "--",
           req.prompt,
         ],
       };
     },
     parseOutput: parseCodexOutput,
   },
-  pi: {
+  {
+    name: "agy",
+    label: "Antigravity (agy)",
+    description: "Google Antigravity CLI (built-in --sandbox, --resume, MCP, and plugins)",
+    envAllowlist: ["AGY_ACCOUNT", "GOOGLE_API_KEY"],
+    buildCommand(req) {
+      const args = ["-p", "--output-format", "json", "--sandbox"];
+      if (req.agyMode) {
+        args.push("--mode", req.agyMode);
+      }
+      if (isValidSessionId(req.sessionId)) {
+        args.push("--resume", req.sessionId);
+      }
+      args.push("--", req.prompt);
+      return { command: "agy", args };
+    },
+    parseOutput: (stdout, stderr) => parseJsonAgentOutput(stdout, stderr, "Antigravity"),
+  },
+  {
     name: "pi",
     label: "Pi",
-    description: "Pi coding agent CLI",
+    description: "Pi coding agent CLI (minimal, model-agnostic; unsandboxed by default)",
+    envAllowlist: ["ANTHROPIC_API_KEY", "OPENAI_API_KEY", "OPENROUTER_API_KEY"],
     buildCommand(req) {
-      return { command: "pi", args: ["-p", req.prompt] };
+      return { command: "pi", args: ["-p", "--", req.prompt] };
     },
     parseOutput(stdout, stderr) {
       return { summary: truncateText(stdout.trim() || stderr.trim() || "Pi finished.") };
     },
   },
-  mock: {
+  {
     name: "mock",
     label: "Mock Agent",
     description: "Local test agent that simulates an async coding task without external API calls",
+    envAllowlist: [],
     buildCommand(req) {
       const script = [
         "const prompt = process.argv[1];",
         "const session = process.argv[2] || 'mock-session-' + Date.now();",
         "setTimeout(() => {",
         "  console.log(JSON.stringify({ session_id: session, result: 'Mock completed: ' + prompt }));",
-        "}, 300);",
+        "}, 250);",
       ].join(" ");
       return {
         command: process.execPath,
         args: ["-e", script, req.prompt, req.sessionId ?? ""],
       };
     },
-    parseOutput: parseClaudeOutput,
+    parseOutput: (stdout, stderr) => parseJsonAgentOutput(stdout, stderr, "Mock Agent"),
   },
-};
+];
 
-export function isAgentName(value: string): value is AgentName {
-  return value in AGENT_ADAPTERS;
+export const AGENT_REGISTRY = new Map<string, AgentAdapter>(
+  BUILTIN_ADAPTERS.map((adapter) => [adapter.name, adapter]),
+);
+
+export const AGENT_ADAPTERS: Record<string, AgentAdapter> = Object.fromEntries(AGENT_REGISTRY);
+
+export function listAgentAdapters(): AgentAdapter[] {
+  return Array.from(AGENT_REGISTRY.values());
+}
+
+export function getAgentAdapter(name: string): AgentAdapter | undefined {
+  return AGENT_REGISTRY.get(name.trim().toLowerCase());
+}
+
+export function isAgentName(value: string): boolean {
+  return AGENT_REGISTRY.has(value.trim().toLowerCase());
 }
 
 export function resolveWorkingDir(baseDir: string, requestedDir?: string): string {

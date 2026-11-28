@@ -1,78 +1,171 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { AGENT_ADAPTERS, resolveWorkingDir } from "../src/agents.js";
+import { getAgentAdapter, isValidSessionId, resolveWorkingDir } from "../src/agents.js";
 
-describe("AGENT_ADAPTERS", () => {
-  it("builds Claude Code fresh and resume commands", () => {
-    const fresh = AGENT_ADAPTERS.claude.buildCommand({
+describe("AGENT_REGISTRY", () => {
+  it("builds Claude Code fresh and resume commands with -- separator", () => {
+    const claude = getAgentAdapter("claude");
+    assert.ok(claude);
+
+    const fresh = claude.buildCommand({
       agent: "claude",
-      prompt: "Summarize README",
+      prompt: "--dangerous-flag-looking-prompt",
       cwd: "/tmp/repo",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
     });
     assert.equal(fresh.command, "claude");
     assert.deepEqual(fresh.args, [
       "-p",
-      "Summarize README",
       "--output-format",
       "json",
       "--permission-mode",
       "acceptEdits",
+      "--",
+      "--dangerous-flag-looking-prompt",
     ]);
 
-    const resumed = AGENT_ADAPTERS.claude.buildCommand({
+    const resumed = claude.buildCommand({
       agent: "claude",
       prompt: "Now run tests",
       cwd: "/tmp/repo",
       sessionId: "sess-123",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
     });
     assert.ok(resumed.args.includes("--resume"));
     assert.ok(resumed.args.includes("sess-123"));
   });
 
-  it("parses Claude Code JSON output with session_id", () => {
-    const parsed = AGENT_ADAPTERS.claude.parseOutput(
-      JSON.stringify({ session_id: "abc-99", result: "Fixed the login bug." }),
-      "",
-    );
-    assert.equal(parsed.sessionId, "abc-99");
-    assert.equal(parsed.summary, "Fixed the login bug.");
+  it("rejects invalid sessionId values from being injected as flags", () => {
+    assert.equal(isValidSessionId("a53fc717-319b-4f18-bf0d-c7c54b64483d"), true);
+    assert.equal(isValidSessionId("--dangerously-skip-permissions"), false);
+    const claude = getAgentAdapter("claude");
+    assert.ok(claude);
+    const bad = claude.buildCommand({
+      agent: "claude",
+      prompt: "hi",
+      cwd: "/tmp",
+      sessionId: "bad session with spaces; rm -rf /",
+      claudePermissionMode: "acceptEdits",
+      codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
+    });
+    assert.equal(bad.args.includes("--resume"), false);
   });
 
-  it("builds Codex fresh and resume commands", () => {
-    const fresh = AGENT_ADAPTERS.codex.buildCommand({
+  it("builds Codex fresh and resume commands retaining sandbox and cwd flags", () => {
+    const codex = getAgentAdapter("codex");
+    assert.ok(codex);
+
+    const fresh = codex.buildCommand({
       agent: "codex",
       prompt: "Check tests",
       cwd: "/tmp/repo",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
     });
     assert.equal(fresh.command, "codex");
-    assert.equal(fresh.args[0], "exec");
-    assert.ok(fresh.args.includes("--json"));
-    assert.ok(fresh.args.includes("/tmp/repo"));
+    assert.deepEqual(fresh.args, [
+      "exec",
+      "--json",
+      "-C",
+      "/tmp/repo",
+      "-s",
+      "workspace-write",
+      "--skip-git-repo-check",
+      "--",
+      "Check tests",
+    ]);
 
-    const resumed = AGENT_ADAPTERS.codex.buildCommand({
+    const resumed = codex.buildCommand({
       agent: "codex",
       prompt: "Fix the failing assertion",
       cwd: "/tmp/repo",
       sessionId: "thread-7",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
     });
     assert.deepEqual(resumed.args, [
       "exec",
       "resume",
       "thread-7",
       "--json",
+      "-C",
+      "/tmp/repo",
+      "-s",
+      "workspace-write",
+      "--",
       "Fix the failing assertion",
     ]);
   });
 
+  it("builds Antigravity (agy) fresh and resume commands with --sandbox and parses JSON", () => {
+    const agy = getAgentAdapter("agy");
+    assert.ok(agy);
+
+    const fresh = agy.buildCommand({
+      agent: "agy",
+      prompt: "Triage ENG issues",
+      cwd: "/tmp/repo",
+      claudePermissionMode: "acceptEdits",
+      codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
+    });
+    assert.equal(fresh.command, "agy");
+    assert.deepEqual(fresh.args, [
+      "-p",
+      "--output-format",
+      "json",
+      "--sandbox",
+      "--mode",
+      "accept-edits",
+      "--",
+      "Triage ENG issues",
+    ]);
+
+    const resumed = agy.buildCommand({
+      agent: "agy",
+      prompt: "Pick up ENG-42",
+      cwd: "/tmp/repo",
+      sessionId: "a53fc717-319b-4f18-bf0d-c7c54b64483d",
+      claudePermissionMode: "acceptEdits",
+      codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
+    });
+    assert.ok(resumed.args.includes("--resume"));
+    assert.ok(resumed.args.includes("a53fc717-319b-4f18-bf0d-c7c54b64483d"));
+
+    const parsedSuccess = agy.parseOutput(
+      JSON.stringify({
+        conversation_id: "a53fc717-319b-4f18-bf0d-c7c54b64483d",
+        status: "OK",
+        response: "Triaged 4 issues.",
+      }),
+      "",
+    );
+    assert.equal(parsedSuccess.sessionId, "a53fc717-319b-4f18-bf0d-c7c54b64483d");
+    assert.equal(parsedSuccess.summary, "Triaged 4 issues.");
+
+    const parsedError = agy.parseOutput(
+      JSON.stringify({
+        conversation_id: "a53fc717-319b-4f18-bf0d-c7c54b64483d",
+        status: "ERROR",
+        response: "",
+        error: "print timeout after 20s",
+      }),
+      "",
+    );
+    assert.equal(parsedError.summary, "print timeout after 20s");
+  });
+
   it("parses Codex JSONL output for thread_id and last agent message", () => {
+    const codex = getAgentAdapter("codex");
+    assert.ok(codex);
     const stdout = [
       JSON.stringify({ type: "thread.started", thread_id: "thr-42" }),
       JSON.stringify({
@@ -81,7 +174,7 @@ describe("AGENT_ADAPTERS", () => {
       }),
     ].join("\n");
 
-    const parsed = AGENT_ADAPTERS.codex.parseOutput(stdout, "");
+    const parsed = codex.parseOutput(stdout, "");
     assert.equal(parsed.sessionId, "thr-42");
     assert.equal(parsed.summary, "All 12 unit tests pass.");
   });

@@ -1,13 +1,20 @@
 # agent-realtime-chat
 
-Your own version-controlled, two-way real-time voice interface (Gemini Live) that loads context and skills from inside this repo, inspects your screen on demand, and dispatches coding tasks to any CLI coding agent (Claude Code, Codex, Pi) in the background.
+A self-hosted, two-way real-time voice interface (**Gemini Live** or **OpenAI Realtime**) that acts as a pure voice dispatcher for **any** CLI coding agent (**Claude Code**, **OpenAI Codex**, **Antigravity `agy`**, or **Pi**).
 
-## Customize it
+Clone this repo, drop your personal context into `context/` and reusable procedures into `skills/`, and talk naturally to dispatch parallel coding, triage, and browser tasks without locking into one voice provider or one coding agent.
 
-Clone this repo and make it yours:
-- Add markdown files to `context/` (start with `context/profile.md`) to teach the assistant how you work.
-- Add skills to `skills/<name>/SKILL.md` (examples included: `code-review`, `bug-fix`).
-- Optionally point `REPOS_ROOT`, `ALLOWED_ROOTS`, `SKILLS_DIRS`, or `CONTEXT_DIRS` in `.env` at external folders if you want it to work across multiple local repos.
+See [ARCHITECTURE.md](./ARCHITECTURE.md) for the full system design, security model, and step-by-step build guide.
+
+---
+
+## Prerequisites
+
+- **Node.js 22+**
+- **At least one real-time voice API key:**
+  - `GEMINI_API_KEY` from https://aistudio.google.com/apikey (free tier available on `gemini-2.5-flash-native-audio-preview-12-2025`, supports live screen snapshots), and/or
+  - `OPENAI_API_KEY` from https://platform.openai.com/api-keys (uses `gpt-realtime` with Semantic VAD)
+- **At least one CLI coding agent installed** (`claude`, `codex`, `agy`, or `pi`). A built-in `mock` agent is also included so you can test the full voice-to-agent loop immediately without running external CLIs.
 
 ## Install
 
@@ -17,17 +24,20 @@ npm install
 
 ## Run
 
-Copy `.env.example` to `.env`, add your `GEMINI_API_KEY`, and start the local server:
+1. Copy `.env.example` to `.env` and add your `GEMINI_API_KEY` and/or `OPENAI_API_KEY`:
 
 ```sh
 cp .env.example .env
+```
+
+2. Start the local server:
+
+```sh
 npm run dev
 ```
 
-Open `http://localhost:3000` in Chrome or Arc, click **Start voice**, and talk naturally:
-- Ask quick questions about files, context, or skills (answered directly via `read_file`, `list_files`, `read_skill`).
-- Dispatch coding work to `claude`, `codex`, or `pi` asynchronously while you keep talking.
-- Click **Link screen** once to send single screenshots on demand (click **Send snapshot** or say *"look at my screen"*).
+3. Open `http://localhost:3000` in Chrome or Arc.
+4. Pick your voice provider (**Gemini Live** or **OpenAI Realtime**) and click **Start voice** (or click the 3D orb).
 
 ## Test
 
@@ -35,28 +45,71 @@ Open `http://localhost:3000` in Chrome or Arc, click **Start voice**, and talk n
 npm test
 ```
 
-## Security model
+Run the full check suite (Biome lint, TypeScript strict typecheck, unit tests, and build):
 
-- **Workspace-scoped by default:** Read tools and agent dispatch are restricted to `WORKSPACE_DIR` (resolved through `realpathSync` to block symlink escapes). External repos are only accessible if you explicitly add `REPOS_ROOT` or `ALLOWED_ROOTS` in `.env`.
-- **Approval gate enabled by default (`REQUIRE_APPROVAL=true`):** Voice-dispatched tasks pause in `needs approval` until you click **Approve** in the browser UI, protecting against misheard speech or prompt injection. Toggle **Approve before run** off in the header if you want hands-free execution.
-- **Secret protection:** `.env`, `.pem`, `.key`, SSH keys, and credential files are blocked from `read_file` and `list_files`. `GEMINI_API_KEY` is stripped from child coding-agent processes.
-- **Localhost + Origin check:** Binds to `127.0.0.1` only and rejects cross-origin WebSocket connections to `/ws`.
+```sh
+npm run lint && npm run typecheck && npm test && npm run build
+```
 
-## Configuration
+---
+
+## Onboarding: Make This Your Own Assistant
+
+### 1. Add your context (`context/`)
+Edit [context/profile.md](./context/profile.md) or drop additional `.md` files into `context/`. Every time you click **Start voice**, the bridge refreshes a compact briefing from `context/` so the voice model knows your preferences, goals, and active projects immediately without waiting for a backend agent.
+
+### 2. Add your skills (`skills/`)
+Each skill lives in `skills/<name>/SKILL.md` with YAML frontmatter (`name`, `description`). Starter skills included:
+- `skills/bug-fix/SKILL.md` - Reproduce, add failing test, fix cleanly, verify.
+- `skills/code-review/SKILL.md` - Review git diffs for bugs, security issues, and missing tests.
+- `skills/linear-triage/SKILL.md` - Triage Linear issues via your backend agent's Linear MCP and pick up tickets.
+- `skills/browser-control/SKILL.md` - Drive a dedicated Chrome debug browser via Playwright or Chrome DevTools MCP.
+
+### 3. Point it at your repositories (opt-in)
+By default, coding agents run inside the isolated `./workspace/` folder so they cannot read your `.env` or modify the bridge server in `src/`.
+
+To let your assistant work across your own local repositories, add one line to `.env`:
+
+```env
+# Discover all git repos inside this folder by name
+REPOS_ROOT=~/Code/github/your-handle
+
+# Or explicitly allowlist individual folders (comma-separated)
+ALLOWED_ROOTS=~/Code/github/your-handle/app-one,~/Code/github/your-handle/app-two
+```
+
+### 4. Add a new coding agent backend
+Open [src/agents.ts](./src/agents.ts) and add a ~15-line `AgentAdapter` entry to `BUILTIN_ADAPTERS` (`name`, `label`, `description`, `envAllowlist`, `buildCommand`, `parseOutput`). Both voice providers and the browser UI pick it up automatically.
+
+---
+
+## Useful Controls
+
+- **Approve before run (header toggle, ON by default):** Voice-dispatched tasks pause in `needs approval` showing the exact agent, folder, and prompt until you click **Approve**. Turn off for hands-free mode in a sandboxed workspace.
+- **Link screen + Snapshot (Gemini Live):** Pick a window once, then click **Snapshot** or say *"look at my screen"* to send a single JPEG frame on demand (zero continuous video token burn).
+- **Cinema mode (`Cinema` button or press `F`):** Hides the top header and manual bar for clean YouTube or 9:16 Instagram Reels recordings.
+- **Transcript:** Opens the full conversation log and lets you type into the active voice session.
+
+---
+
+## Configuration Reference
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `GEMINI_API_KEY` | required | Gemini API key from Google AI Studio |
+| `VOICE_PROVIDER` | `gemini` (or `openai` if only OpenAI key is set) | Default real-time voice backend (`gemini` or `openai`) |
+| `GEMINI_API_KEY` | unset | Gemini Live API key |
 | `GEMINI_LIVE_MODEL` | `gemini-2.5-flash-native-audio-preview-12-2025` | Gemini Live model ID |
-| `GEMINI_VOICE_NAME` | `Puck` | Prebuilt Gemini Live voice (`Puck`, `Charon`, `Kore`, `Fenrir`, `Aoede`) |
-| `REQUIRE_APPROVAL` | `true` | Require clicking Approve in UI before voice-dispatched agents execute |
-| `SILENCE_DURATION_MS` | `400` | End-of-speech silence threshold in ms |
-| `THINKING_BUDGET` | `0` | Thinking budget on the voice router (`0` minimizes first-audio latency) |
-| `WORKSPACE_DIR` | current directory | Primary workspace repo |
-| `ALLOWED_ROOTS` | `WORKSPACE_DIR` | Extra comma-separated root paths agents and read tools may access |
-| `REPOS_ROOT` | unset | Optional parent directory of multiple git repos to discover by name |
+| `GEMINI_VOICE_NAME` | `Puck` | Default Gemini voice (`Puck`, `Charon`, `Kore`, `Fenrir`, `Aoede`) |
+| `OPENAI_API_KEY` | unset | OpenAI Realtime API key |
+| `OPENAI_REALTIME_MODEL` | `gpt-realtime` | OpenAI Realtime model ID (`gpt-realtime`, `gpt-realtime-2.1-mini`) |
+| `OPENAI_VOICE_NAME` | `ash` | Default OpenAI voice (`ash`, `alloy`, `ballad`, `coral`, `echo`, `marin`, `sage`, `shimmer`, `verse`) |
+| `REQUIRE_APPROVAL` | `true` | Require clicking Approve in UI before tasks execute |
+| `WORKSPACE_DIR` | `./workspace` | Default isolated working directory for dispatched agents |
+| `REPOS_ROOT` | unset | Optional parent folder of git repositories to discover by name |
+| `ALLOWED_ROOTS` | `WORKSPACE_DIR` | Extra comma-separated root paths agents may run in |
 | `SKILLS_DIRS` | `./skills` | Extra comma-separated folders containing `<skill>/SKILL.md` |
-| `CONTEXT_DIRS` | `./context` | Extra comma-separated folders containing `*.md` context files |
-| `PORT` | `3000` | Local HTTP and WebSocket port |
-| `CLAUDE_PERMISSION_MODE` | `acceptEdits` | Permission mode passed to Claude Code |
-| `CODEX_SANDBOX_MODE` | `workspace-write` | Sandbox mode passed to Codex CLI |
+| `CONTEXT_DIRS` | `./context` | Extra comma-separated folders containing `*.md` briefing files |
+| `CLAUDE_PERMISSION_MODE` | `acceptEdits` | Permission mode passed to `claude` |
+| `CODEX_SANDBOX_MODE` | `workspace-write` | Sandbox mode passed to `codex` (re-applied on resume) |
+| `AGY_MODE` | `accept-edits` | Execution mode passed to `agy` (always runs with `--sandbox`) |
+| `PORT` | `3000` | Localhost HTTP/WS port (`127.0.0.1` only) |

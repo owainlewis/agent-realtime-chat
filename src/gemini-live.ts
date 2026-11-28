@@ -13,10 +13,10 @@ import type { WorkspaceContext } from "./context.js";
 import type { TaskManager, TaskRecord } from "./task-manager.js";
 import {
   type ToolParamSchema,
-  VOICE_TOOL_SPECS,
   type VoiceBridge,
   type VoiceBridgeCallbacks,
   buildVoiceSystemInstruction,
+  buildVoiceToolSpecs,
   executeVoiceTool,
   formatTaskCompletionMessage,
 } from "./voice-tools.js";
@@ -45,11 +45,13 @@ function toGeminiSchema(param: ToolParamSchema): Schema {
   return schema;
 }
 
-const GEMINI_TOOL_DECLARATIONS: FunctionDeclaration[] = VOICE_TOOL_SPECS.map((tool) => ({
-  name: tool.name,
-  description: tool.description,
-  parameters: toGeminiSchema(tool.parameters),
-}));
+function buildGeminiToolDeclarations(): FunctionDeclaration[] {
+  return buildVoiceToolSpecs().map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    parameters: toGeminiSchema(tool.parameters),
+  }));
+}
 
 export class GeminiLiveBridge implements VoiceBridge {
   public readonly provider = "gemini" as const;
@@ -123,7 +125,7 @@ export class GeminiLiveBridge implements VoiceBridge {
             },
           ],
         },
-        tools: [{ functionDeclarations: GEMINI_TOOL_DECLARATIONS }],
+        tools: [{ functionDeclarations: buildGeminiToolDeclarations() }],
       },
       callbacks: {
         onopen: () => {

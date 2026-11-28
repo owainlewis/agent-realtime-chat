@@ -13,10 +13,19 @@ export interface SkillInfo {
   path: string;
 }
 
-export interface ContextSnippet {
+export interface ContextEntry {
   label: string;
   path: string;
   excerpt: string;
+}
+
+export interface WorkspaceContextOptions {
+  workspaceDir: string;
+  allowedRoots: string[];
+  reposRoot: string | null;
+  skillsDirs: string[];
+  contextDirs: string[];
+  contextFiles: string[];
 }
 
 export interface WorkspaceContextSnapshot {
@@ -25,7 +34,7 @@ export interface WorkspaceContextSnapshot {
   reposRoot: string | null;
   repos: RepoInfo[];
   skills: SkillInfo[];
-  contextSnippets: ContextSnippet[];
+  contextEntries: ContextEntry[];
 }
 
 const IGNORED_DIRS = new Set([
@@ -79,12 +88,42 @@ export function parseSkillFrontmatter(
   return { name, description: description.slice(0, 160) };
 }
 
+export function isPathWithinRoots(targetPath: string, allowedRoots: string[]): boolean {
+  if (!existsSync(targetPath)) return false;
+  let canonicalTarget: string;
+  try {
+    canonicalTarget = realpathSync(targetPath);
+  } catch {
+    return false;
+  }
+
+  return allowedRoots.some((root) => {
+    if (!existsSync(root)) return false;
+    let canonicalRoot: string;
+    try {
+      canonicalRoot = realpathSync(root);
+    } catch {
+      return false;
+    }
+    const rel = relative(canonicalRoot, canonicalTarget);
+    return rel === "" || (!rel.startsWith("..") && !rel.startsWith("/"));
+  });
+}
+
+function isSensitiveFile(filePath: string): boolean {
+  return SENSITIVE_NAME_PATTERN.test(basename(filePath));
+}
+
 export function discoverRepos(reposRoot: string | null, workspaceDir: string): RepoInfo[] {
   const repos = new Map<string, RepoInfo>();
 
-  // Always register the workspace itself as a repo target.
   const workspaceName = basename(workspaceDir);
-  repos.set(workspaceName.toLowerCase(), { name: workspaceName, path: resolve(workspaceDir) });
+  if (existsSync(workspaceDir)) {
+    repos.set(workspaceName.toLowerCase(), {
+      name: workspaceName,
+      path: realpathSync(workspaceDir),
+    });
+  }
 
   if (reposRoot && existsSync(reposRoot)) {
     try {
@@ -95,7 +134,10 @@ export function discoverRepos(reposRoot: string | null, workspaceDir: string): R
         }
         const fullPath = join(reposRoot, entry.name);
         if (existsSync(join(fullPath, ".git")) || existsSync(join(fullPath, "package.json"))) {
-          repos.set(entry.name.toLowerCase(), { name: entry.name, path: fullPath });
+          repos.set(entry.name.toLowerCase(), {
+            name: entry.name,
+            path: realpathSync(fullPath),
+          });
         }
       }
     } catch {
@@ -129,7 +171,7 @@ export function discoverSkills(skillsDirs: string[]): SkillInfo[] {
           seen.set(parsed.name, {
             name: parsed.name,
             description: parsed.description,
-            path: skillFile,
+            path: realpathSync(skillFile),
           });
         }
       } catch {
@@ -153,7 +195,7 @@ export function discoverContextFiles(contextDirs: string[], explicitFiles: strin
         if (!entry.name.endsWith(".md") || entry.name.toLowerCase() === "readme.md") continue;
         const fullPath = join(dir, entry.name);
         if (!isSensitiveFile(fullPath)) {
-          files.push(fullPath);
+          files.push(realpathSync(fullPath));
         }
       }
     } catch {
@@ -163,45 +205,50 @@ export function discoverContextFiles(contextDirs: string[], explicitFiles: strin
 
   for (const file of explicitFiles) {
     if (existsSync(file) && !isSensitiveFile(file)) {
-      files.push(resolve(file));
+      files.push(realpathSync(file));
     }
   }
 
   return Array.from(new Set(files));
 }
 
-function safeRealpath(targetPath: string): string {
-  try {
-    return realpathSync(targetPath);
-  } catch {
-    return resolve(targetPath);
-  }
-}
-
 export class WorkspaceContext {
-  private readonly allowedRoots: string[];
-  public readonly snapshot: WorkspaceContextSnapshot;
-  private readonly repoByName = new Map<string, RepoInfo>();
-  private readonly skillByName = new Map<string, SkillInfo>();
+  public snapshot!: WorkspaceContextSnapshot;
+  private repoByName = new Map<string, RepoInfo>();
+  private skillByName = new Map<string, SkillInfo>();
 
-  constructor(options: {
-    workspaceDir: string;
-    allowedRoots?: string[];
-    reposRoot: string | null;
-    skillsDirs: string[];
-    contextDirs?: string[];
-    contextFiles: string[];
-  }) {
-    const repos = discoverRepos(options.reposRoot, options.workspaceDir);
-    const skills = discoverSkills(options.skillsDirs);
-    const allContextFiles = discoverContextFiles(options.contextDirs ?? [], options.contextFiles);
+  constructor(private readonly options: WorkspaceContextOptions) {
+    this.refresh();
+  }
 
-    const contextSnippets: ContextSnippet[] = [];
+  /**
+   * Re-scan context files, skills, and repos so newly synced briefings
+   * (such as a refreshed Linear snapshot in context/) load on the next voice session.
+   */
+  refresh(): void {
+    const allowedRoots = Array.from(
+      new Set(this.options.allowedRoots.filter(existsSync).map((root) => realpathSync(root))),
+    );
+
+    const repos = discoverRepos(this.options.reposRoot, this.options.workspaceDir).filter((r) =>
+      isPathWithinRoots(r.path, allowedRoots),
+    );
+    const skills = discoverSkills(this.options.skillsDirs);
+    const allContextFiles = discoverContextFiles(
+      this.options.contextDirs,
+      this.options.contextFiles,
+    );
+
+    const contextEntries: ContextEntry[] = [];
+    let totalBudget = 2400;
     for (const filePath of allContextFiles.slice(0, 6)) {
+      if (totalBudget <= 0) break;
       try {
         const raw = readFileSync(filePath, "utf8").trim();
-        const excerpt = raw.length > 750 ? `${raw.slice(0, 750)}\n...` : raw;
-        contextSnippets.push({
+        const cap = Math.min(600, totalBudget);
+        const excerpt = raw.length > cap ? `${raw.slice(0, cap)}\n...` : raw;
+        totalBudget -= excerpt.length;
+        contextEntries.push({
           label: basename(filePath),
           path: filePath,
           excerpt,
@@ -211,191 +258,36 @@ export class WorkspaceContext {
       }
     }
 
-    const baseAllowed = options.allowedRoots ?? [
-      options.workspaceDir,
-      ...(options.reposRoot ? [options.reposRoot] : []),
-    ];
-
-    this.allowedRoots = Array.from(
-      new Set([
-        ...baseAllowed.map(safeRealpath),
-        ...options.skillsDirs.map(safeRealpath),
-        ...(options.contextDirs ?? []).map(safeRealpath),
-        ...options.contextFiles.map((f) => safeRealpath(resolve(f, ".."))),
-      ]),
-    );
-
     this.snapshot = {
-      workspaceDir: resolve(options.workspaceDir),
-      allowedRoots: this.allowedRoots,
-      reposRoot: options.reposRoot,
+      workspaceDir: existsSync(this.options.workspaceDir)
+        ? realpathSync(this.options.workspaceDir)
+        : resolve(this.options.workspaceDir),
+      allowedRoots,
+      reposRoot: this.options.reposRoot,
       repos,
       skills,
-      contextSnippets,
+      contextEntries,
     };
 
-    for (const repo of repos) {
-      this.repoByName.set(repo.name.toLowerCase(), repo);
-    }
-    for (const skill of skills) {
-      this.skillByName.set(skill.name.toLowerCase(), skill);
-    }
+    this.repoByName = new Map(repos.map((r) => [r.name.toLowerCase(), r]));
+    this.skillByName = new Map(skills.map((s) => [s.name.toLowerCase(), s]));
   }
 
   resolveRepoDir(repoOrPath?: string): { ok: true; path: string } | { ok: false; error: string } {
     if (!repoOrPath?.trim()) {
+      if (!isPathWithinRoots(this.snapshot.workspaceDir, this.snapshot.allowedRoots)) {
+        return {
+          ok: false,
+          error: `Default workspace is unavailable: ${this.snapshot.workspaceDir}`,
+        };
+      }
       return { ok: true, path: this.snapshot.workspaceDir };
     }
+
     const trimmed = repoOrPath.trim();
     const byName = this.repoByName.get(trimmed.toLowerCase());
-    if (byName && this.isAllowed(byName.path)) {
+    if (byName && isPathWithinRoots(byName.path, this.snapshot.allowedRoots)) {
       return { ok: true, path: byName.path };
-    }
-
-    const candidate = this.resolveScopedPath(trimmed);
-    if (!candidate) {
-      return {
-        ok: false,
-        error: `Directory '${trimmed}' is outside allowed workspace roots.`,
-      };
-    }
-    return { ok: true, path: candidate };
-  }
-
-  getSkill(name: string): SkillInfo | undefined {
-    return this.skillByName.get(name.trim().toLowerCase());
-  }
-
-  readSkill(
-    name: string,
-  ): { ok: true; skill: SkillInfo; content: string } | { ok: false; error: string } {
-    const skill = this.getSkill(name);
-    if (!skill) {
-      const available = this.snapshot.skills
-        .map((s) => s.name)
-        .slice(0, 20)
-        .join(", ");
-      return {
-        ok: false,
-        error: `Skill '${name}' not found. Available skills: ${available || "none"}`,
-      };
-    }
-    if (!this.isAllowed(skill.path)) {
-      return { ok: false, error: `Skill path for '${name}' is outside allowed roots.` };
-    }
-    try {
-      const content = readFileSync(skill.path, "utf8");
-      return {
-        ok: true,
-        skill,
-        content: content.length > 8000 ? `${content.slice(0, 8000)}\n... (truncated)` : content,
-      };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
-  }
-
-  listFiles(
-    targetPath?: string,
-    maxEntries = 60,
-  ): { ok: true; path: string; entries: string[] } | { ok: false; error: string } {
-    const resolved = targetPath?.trim()
-      ? this.resolveScopedPath(targetPath)
-      : this.snapshot.workspaceDir;
-
-    if (!resolved) {
-      return { ok: false, error: `Path '${targetPath}' is outside allowed workspace roots.` };
-    }
-    if (!existsSync(resolved)) {
-      return { ok: false, error: `Path not found: ${resolved}` };
-    }
-
-    try {
-      const stat = statSync(resolved);
-      if (!stat.isDirectory()) {
-        return { ok: false, error: `Not a directory: ${resolved}` };
-      }
-
-      const items = readdirSync(resolved, { withFileTypes: true, encoding: "utf8" })
-        .filter((e) => !IGNORED_DIRS.has(e.name) && !isSensitiveFile(e.name))
-        .slice(0, maxEntries)
-        .map((e) => (e.isDirectory() ? `${e.name}/` : e.name));
-
-      return { ok: true, path: resolved, entries: items };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
-  }
-
-  readFile(
-    targetPath: string,
-    maxChars = 6000,
-  ): { ok: true; path: string; content: string } | { ok: false; error: string } {
-    const resolved = this.resolveScopedPath(targetPath);
-    if (!resolved) {
-      return { ok: false, error: `Path '${targetPath}' is outside allowed workspace roots.` };
-    }
-    if (isSensitiveFile(resolved)) {
-      return { ok: false, error: "Blocked reading sensitive file (.env, key, or credentials)." };
-    }
-    if (!existsSync(resolved)) {
-      return { ok: false, error: `File not found: ${resolved}` };
-    }
-
-    try {
-      const stat = statSync(resolved);
-      if (stat.isDirectory()) {
-        return { ok: false, error: `Path is a directory; use list_files instead: ${resolved}` };
-      }
-      const raw = readFileSync(resolved, "utf8");
-      const content = raw.length > maxChars ? `${raw.slice(0, maxChars)}\n... (truncated)` : raw;
-      return { ok: true, path: resolved, content };
-    } catch (err) {
-      return { ok: false, error: err instanceof Error ? err.message : String(err) };
-    }
-  }
-
-  formatPromptSummary(): string {
-    const lines: string[] = [];
-
-    if (this.snapshot.repos.length > 0) {
-      const repoNames = this.snapshot.repos.map((r) => r.name).join(", ");
-      lines.push(`Known local repositories: ${repoNames}.`);
-    }
-
-    if (this.snapshot.skills.length > 0) {
-      lines.push(
-        "Available skills (pass skill name to dispatch_agent or inspect with read_skill):",
-      );
-      for (const skill of this.snapshot.skills.slice(0, 30)) {
-        lines.push(`- ${skill.name}: ${skill.description}`);
-      }
-    }
-
-    if (this.snapshot.contextSnippets.length > 0) {
-      lines.push("Workspace context (use read_file for full files):");
-      for (const snippet of this.snapshot.contextSnippets) {
-        lines.push(`[${snippet.label}]\n${snippet.excerpt}`);
-      }
-    }
-
-    return lines.join("\n");
-  }
-
-  private resolveScopedPath(inputPath: string): string | null {
-    const trimmed = inputPath.trim();
-    if (!trimmed) return null;
-
-    // Support "<repoName>/<subpath>" shorthand.
-    const slashIdx = trimmed.indexOf("/");
-    if (!trimmed.startsWith("/") && !trimmed.startsWith("~") && !trimmed.startsWith(".")) {
-      const head = slashIdx === -1 ? trimmed : trimmed.slice(0, slashIdx);
-      const repo = this.repoByName.get(head.toLowerCase());
-      if (repo) {
-        const rest = slashIdx === -1 ? "" : trimmed.slice(slashIdx + 1);
-        const candidate = resolve(repo.path, rest);
-        return this.isAllowed(candidate) ? candidate : null;
-      }
     }
 
     const expanded = expandHome(trimmed);
@@ -405,24 +297,50 @@ export class WorkspaceContext {
     ];
 
     for (const candidate of candidates) {
-      if (this.isAllowed(candidate) && existsSync(candidate)) {
-        return candidate;
+      if (!existsSync(candidate)) continue;
+      try {
+        if (!statSync(candidate).isDirectory()) continue;
+        const canonical = realpathSync(candidate);
+        if (isPathWithinRoots(canonical, this.snapshot.allowedRoots)) {
+          return { ok: true, path: canonical };
+        }
+      } catch {
+        // Ignore stat/realpath errors.
       }
     }
 
-    const fallback = resolve(this.snapshot.workspaceDir, expanded);
-    return this.isAllowed(fallback) ? fallback : null;
+    return {
+      ok: false,
+      error: `Directory '${trimmed}' does not exist or is outside allowed workspace roots.`,
+    };
   }
 
-  private isAllowed(candidate: string): boolean {
-    const normalized = safeRealpath(candidate);
-    return this.allowedRoots.some((root) => {
-      const rel = relative(root, normalized);
-      return rel === "" || (!rel.startsWith("..") && !rel.startsWith("/"));
-    });
+  getSkill(name: string): SkillInfo | undefined {
+    return this.skillByName.get(name.trim().toLowerCase());
   }
-}
 
-function isSensitiveFile(filePath: string): boolean {
-  return SENSITIVE_NAME_PATTERN.test(basename(filePath));
+  formatPromptSummary(): string {
+    const lines: string[] = [];
+
+    if (this.snapshot.repos.length > 0) {
+      const repoNames = this.snapshot.repos.map((r) => r.name).join(", ");
+      lines.push(`Allowed repositories: ${repoNames}.`);
+    }
+
+    if (this.snapshot.skills.length > 0) {
+      lines.push("Available skills (pass skill name to dispatch_agent):");
+      for (const skill of this.snapshot.skills.slice(0, 30)) {
+        lines.push(`- ${skill.name}: ${skill.description}`);
+      }
+    }
+
+    if (this.snapshot.contextEntries.length > 0) {
+      lines.push("Briefing context (loaded from context/ at session start):");
+      for (const entry of this.snapshot.contextEntries) {
+        lines.push(`[${entry.label}]\n${entry.excerpt}`);
+      }
+    }
+
+    return lines.join("\n");
+  }
 }

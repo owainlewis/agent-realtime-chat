@@ -17,9 +17,11 @@ describe("TaskManager", () => {
   it("dispatches mock tasks asynchronously and preserves sessionId on followup", async () => {
     const manager = new TaskManager({
       workspaceDir: process.cwd(),
+      allowedRoots: [process.cwd()],
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
       requireApproval: false,
+      silentAudit: true,
     });
 
     const firstDone = waitForCompletion(manager, "task-1");
@@ -46,13 +48,16 @@ describe("TaskManager", () => {
   it("holds tasks in pending_approval when requireApproval is enabled until approved or rejected", async () => {
     const manager = new TaskManager({
       workspaceDir: process.cwd(),
+      allowedRoots: [process.cwd()],
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
       requireApproval: true,
+      silentAudit: true,
     });
 
-    const queued = manager.dispatch({ agent: "mock", prompt: "Run refactor" });
+    const queued = manager.dispatch({ agent: "mock", prompt: "Run refactor", skill: "bug-fix" });
     assert.equal(queued.status, "pending_approval");
+    assert.equal(queued.skill, "bug-fix");
 
     const done = waitForCompletion(manager, queued.id);
     const approved = manager.approveTask(queued.id);
@@ -69,12 +74,45 @@ describe("TaskManager", () => {
     assert.equal(manager.getTask(second.id)?.status, "cancelled");
   });
 
-  it("cancels a running task cleanly", async () => {
+  it("enforces allowedRoots, maxConcurrentTasks, and task timeouts", async () => {
     const manager = new TaskManager({
       workspaceDir: process.cwd(),
+      allowedRoots: [process.cwd()],
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
       requireApproval: false,
+      maxConcurrentTasks: 1,
+      taskTimeoutMs: 60,
+      silentAudit: true,
+    });
+
+    assert.throws(
+      () => manager.dispatch({ agent: "mock", prompt: "Escape", cwd: "/tmp" }),
+      /outside allowed workspace roots/,
+    );
+
+    const t1Done = waitForCompletion(manager, "task-1");
+    manager.dispatch({ agent: "mock", prompt: "First task" });
+
+    assert.throws(
+      () => manager.dispatch({ agent: "mock", prompt: "Second task" }),
+      /Maximum concurrent tasks/,
+    );
+
+    const timedOut = await t1Done;
+    assert.equal(timedOut.status, "failed");
+    assert.match(timedOut.error ?? "", /timed out/);
+    manager.shutdown();
+  });
+
+  it("cancels a running task cleanly", async () => {
+    const manager = new TaskManager({
+      workspaceDir: process.cwd(),
+      allowedRoots: [process.cwd()],
+      claudePermissionMode: "acceptEdits",
+      codexSandboxMode: "workspace-write",
+      requireApproval: false,
+      silentAudit: true,
     });
 
     const task = manager.dispatch({ agent: "mock", prompt: "Long task" });

@@ -2,10 +2,10 @@ import WebSocket from "ws";
 import type { WorkspaceContext } from "./context.js";
 import type { TaskManager, TaskRecord } from "./task-manager.js";
 import {
-  VOICE_TOOL_SPECS,
   type VoiceBridge,
   type VoiceBridgeCallbacks,
   buildVoiceSystemInstruction,
+  buildVoiceToolSpecs,
   executeVoiceTool,
   formatTaskCompletionMessage,
 } from "./voice-tools.js";
@@ -55,7 +55,7 @@ export function buildOpenAISessionUpdate(options: {
           voice: options.voiceName,
         },
       },
-      tools: VOICE_TOOL_SPECS.map((tool) => ({
+      tools: buildVoiceToolSpecs().map((tool) => ({
         type: "function",
         name: tool.name,
         description: tool.description,

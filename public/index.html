@@ -701,6 +701,7 @@
         <div class="hud-state">
           <span>VOICE //</span>
           <strong id="voiceLabel">IDLE</strong>
+          <span id="latencyBadge" style="opacity:0.75;"></span>
         </div>
         <div class="pills">
           <span id="snapshotPill" class="pill snapshot">Screen Sent</span>
@@ -796,6 +797,7 @@
     const contextChip = document.getElementById("contextChip");
     const approvalToggle = document.getElementById("approvalToggle");
     const voiceLabel = document.getElementById("voiceLabel");
+    const latencyBadge = document.getElementById("latencyBadge");
     const providerSelect = document.getElementById("providerSelect");
     const voiceSelect = document.getElementById("voiceSelect");
     const toggleVoiceBtn = document.getElementById("toggleVoiceBtn");
@@ -865,6 +867,8 @@
     let lastMsgBodyEl = null;
     let currentCaptionBuffer = "";
     let runningTaskCount = 0;
+    let turnRequestTs = 0;
+    let waitingForFirstAudio = false;
 
     let shockProgress = 1.0;
     let shockColor = [1.0, 0.78, 0.25];
@@ -1331,6 +1335,12 @@
         statusSpan.textContent = task.status === "pending_approval" ? "needs approval" : task.status;
 
         badges.append(idSpan, agentSpan, statusSpan);
+        if (task.skill) {
+          const skillSpan = document.createElement("span");
+          skillSpan.className = "chip";
+          skillSpan.textContent = task.skill;
+          badges.appendChild(skillSpan);
+        }
         head.appendChild(badges);
 
         const actions = document.createElement("div");
@@ -1818,6 +1828,13 @@
       }
 
       if (msg.type === "audio") {
+        if (waitingForFirstAudio && turnRequestTs > 0) {
+          const ms = Math.round(performance.now() - turnRequestTs);
+          if (ms > 0 && ms < 15000) {
+            latencyBadge.textContent = `· ${ms}ms`;
+          }
+          waitingForFirstAudio = false;
+        }
         playPcm24k(msg.data);
         return;
       }
@@ -1827,6 +1844,8 @@
         flashPill(interruptPill);
         triggerShockwave([0.99, 0.75, 0.18]);
         resetTranscriptTurn();
+        turnRequestTs = performance.now();
+        waitingForFirstAudio = true;
         return;
       }
 
@@ -1836,6 +1855,10 @@
       }
 
       if (msg.type === "transcript") {
+        if (msg.role === "user") {
+          turnRequestTs = performance.now();
+          waitingForFirstAudio = true;
+        }
         appendTranscript(msg.role, msg.text);
         return;
       }

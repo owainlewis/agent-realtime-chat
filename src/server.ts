@@ -3,7 +3,7 @@ import { type IncomingMessage, type Server, type ServerResponse, createServer } 
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type WebSocket, WebSocketServer } from "ws";
-import { AGENT_ADAPTERS, isAgentName } from "./agents.js";
+import { isAgentName, listAgentAdapters } from "./agents.js";
 import type { AppConfig, VoiceProviderName } from "./config.js";
 import type { WorkspaceContext } from "./context.js";
 import { GeminiLiveBridge } from "./gemini-live.js";
@@ -36,8 +36,14 @@ function sendJson(ws: WebSocket, payload: Record<string, unknown>): void {
   }
 }
 
+export function isAllowedHost(host: string | undefined, port: number): boolean {
+  if (!host) return false;
+  const allowed = new Set([`localhost:${port}`, `127.0.0.1:${port}`]);
+  return allowed.has(host.toLowerCase());
+}
+
 export function isAllowedOrigin(origin: string | undefined, port: number): boolean {
-  if (!origin) return true;
+  if (!origin) return false;
   const allowed = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
   return allowed.has(origin);
 }
@@ -85,15 +91,27 @@ export function createAppServer(
   workspaceContext: WorkspaceContext,
 ): Server {
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    if (!isAllowedHost(req.headers.host, config.port)) {
+      res.writeHead(403, { "Content-Type": "text/plain" });
+      res.end("Forbidden host");
+      return;
+    }
+
     const url = req.url ?? "/";
     if (url === "/" || url === "/index.html") {
-      res.writeHead(200, { "Content-Type": "text/html; charset=utf-8" });
+      res.writeHead(200, {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "no-store",
+      });
       res.end(readFileSync(PUBLIC_INDEX_PATH, "utf8"));
       return;
     }
 
     if (url === "/health") {
-      res.writeHead(200, { "Content-Type": "application/json" });
+      res.writeHead(200, {
+        "Content-Type": "application/json",
+        "Cache-Control": "no-store",
+      });
       res.end(
         JSON.stringify({
           ok: true,
@@ -118,7 +136,7 @@ export function createAppServer(
           requireApproval: taskManager.requireApproval,
           repoCount: workspaceContext.snapshot.repos.length,
           skillCount: workspaceContext.snapshot.skills.length,
-          agents: Object.keys(AGENT_ADAPTERS),
+          agents: listAgentAdapters().map((a) => a.name),
         }),
       );
       return;
@@ -131,8 +149,16 @@ export function createAppServer(
   const wss = new WebSocketServer({
     server,
     path: "/ws",
-    verifyClient: (info: { origin?: string }) => isAllowedOrigin(info.origin, config.port),
+    verifyClient: (info: { origin?: string; req: IncomingMessage }) =>
+      isAllowedHost(info.req.headers.host, config.port) &&
+      isAllowedOrigin(info.origin, config.port),
   });
+
+  const broadcast = (payload: Record<string, unknown>) => {
+    for (const client of wss.clients) {
+      sendJson(client, payload);
+    }
+  };
 
   wss.on("connection", (ws: WebSocket) => {
     let liveBridge: VoiceBridge | null = null;
@@ -204,7 +230,7 @@ export function createAppServer(
         requireApproval: taskManager.requireApproval,
         repos: workspaceContext.snapshot.repos.map((r) => r.name),
         skills: workspaceContext.snapshot.skills.map((s) => s.name),
-        agents: Object.values(AGENT_ADAPTERS).map((a) => ({
+        agents: listAgentAdapters().map((a) => ({
           name: a.name,
           label: a.label,
           description: a.description,
@@ -226,6 +252,9 @@ export function createAppServer(
           liveBridge.close();
           liveBridge = null;
         }
+
+        // Refresh context/, skills/, and repos so newly synced briefings load automatically.
+        workspaceContext.refresh();
 
         const provider: VoiceProviderName =
           msg.provider === "openai"
@@ -303,22 +332,31 @@ export function createAppServer(
 
       if (msg.type === "set_require_approval" && typeof msg.enabled === "boolean") {
         taskManager.setRequireApproval(msg.enabled);
-        sendJson(ws, { type: "approval_mode", enabled: taskManager.requireApproval });
+        broadcast({ type: "approval_mode", enabled: taskManager.requireApproval });
         return;
       }
 
       if (msg.type === "approve_task" && typeof msg.taskId === "string") {
-        taskManager.approveTask(msg.taskId);
+        const res = taskManager.approveTask(msg.taskId);
+        if (!res.ok) {
+          sendJson(ws, { type: "error", message: res.message });
+        }
         return;
       }
 
       if (msg.type === "reject_task" && typeof msg.taskId === "string") {
-        taskManager.rejectTask(msg.taskId);
+        const res = taskManager.rejectTask(msg.taskId);
+        if (!res.ok) {
+          sendJson(ws, { type: "error", message: res.message });
+        }
         return;
       }
 
       if (msg.type === "cancel_task" && typeof msg.taskId === "string") {
-        taskManager.cancelTask(msg.taskId);
+        const res = taskManager.cancelTask(msg.taskId);
+        if (!res.ok) {
+          sendJson(ws, { type: "error", message: res.message });
+        }
         return;
       }
 
@@ -329,12 +367,16 @@ export function createAppServer(
           sendJson(ws, { type: "error", message: resolvedRepo.error });
           return;
         }
-        taskManager.dispatch({
-          agent,
-          prompt: msg.prompt,
-          cwd: resolvedRepo.path,
-          bypassApproval: true,
-        });
+        try {
+          taskManager.dispatch({
+            agent,
+            prompt: msg.prompt,
+            cwd: resolvedRepo.path,
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : String(err);
+          sendJson(ws, { type: "error", message });
+        }
       }
     });
 
