@@ -720,6 +720,10 @@
 
       <div class="dock">
         <button id="toggleVoiceBtn" class="primary">Start voice</button>
+        <select id="providerSelect" title="Voice Provider">
+          <option value="gemini">Gemini Live</option>
+          <option value="openai">OpenAI Realtime</option>
+        </select>
         <select id="voiceSelect" title="Voice">
           <option value="Puck">Puck</option>
           <option value="Charon">Charon</option>
@@ -773,6 +777,7 @@
     const contextChip = document.getElementById("contextChip");
     const approvalToggle = document.getElementById("approvalToggle");
     const voiceLabel = document.getElementById("voiceLabel");
+    const providerSelect = document.getElementById("providerSelect");
     const voiceSelect = document.getElementById("voiceSelect");
     const toggleVoiceBtn = document.getElementById("toggleVoiceBtn");
     const demoModeBtn = document.getElementById("demoModeBtn");
@@ -799,6 +804,26 @@
     const sendFrameBtn = document.getElementById("sendFrameBtn");
 
     const tasks = new Map();
+    let providerConfigs = {
+      gemini: {
+        label: "Gemini Live",
+        configured: false,
+        model: "gemini-2.5-flash-native-audio-preview-12-2025",
+        defaultVoice: "Puck",
+        voices: ["Puck", "Charon", "Kore", "Fenrir", "Aoede"],
+        inputSampleRate: 16000,
+        supportsScreenVision: true,
+      },
+      openai: {
+        label: "OpenAI Realtime",
+        configured: false,
+        model: "gpt-realtime",
+        defaultVoice: "ash",
+        voices: ["ash", "alloy", "ballad", "coral", "echo", "marin", "sage", "shimmer", "verse"],
+        inputSampleRate: 24000,
+        supportsScreenVision: false,
+      },
+    };
     let voiceActive = false;
     let voiceMode = "idle"; // idle | connecting | listening | speaking
     let micStream = null;
@@ -1352,12 +1377,14 @@
       };
     }
 
-    // Box-filter averaging downsampler to 16kHz PCM16, 1600 samples (100ms) per packet.
+    // Box-filter averaging downsampler to provider target rate (16kHz Gemini / 24kHz OpenAI), 100ms per packet.
     const WORKLET_CODE = `
       class Pcm16Downsampler extends AudioWorkletProcessor {
-        constructor() {
+        constructor(options) {
           super();
-          this.ratio = sampleRate / 16000;
+          const targetRate = options?.processorOptions?.targetSampleRate || 16000;
+          this.ratio = sampleRate / targetRate;
+          this.chunkSize = Math.round(targetRate * 0.1);
           this.acc = 0;
           this.accCount = 0;
           this.phase = 0;
@@ -1379,8 +1406,8 @@
               this.phase -= this.ratio;
             }
           }
-          while (this.buffer.length >= 1600) {
-            const out = new Int16Array(this.buffer.splice(0, 1600));
+          while (this.buffer.length >= this.chunkSize) {
+            const out = new Int16Array(this.buffer.splice(0, this.chunkSize));
             this.port.postMessage(out.buffer, [out.buffer]);
           }
           return true;
@@ -1389,7 +1416,30 @@
       registerProcessor("pcm16-downsampler", Pcm16Downsampler);
     `;
 
-    async function startMic() {
+    function getSelectedProviderConfig() {
+      return providerConfigs[providerSelect.value] || providerConfigs.gemini;
+    }
+
+    function syncProviderUI() {
+      const cfg = getSelectedProviderConfig();
+      modelChip.textContent = `${cfg.label}: ${cfg.model}`;
+      voiceSelect.innerHTML = "";
+      for (const voice of cfg.voices) {
+        const opt = document.createElement("option");
+        opt.value = voice;
+        opt.textContent = voice;
+        voiceSelect.appendChild(opt);
+      }
+      voiceSelect.value = cfg.defaultVoice;
+      if (!cfg.configured) {
+        const keyName = providerSelect.value === "openai" ? "OPENAI_API_KEY" : "GEMINI_API_KEY";
+        showError(`${keyName} is not set in .env for ${cfg.label}.`);
+      } else {
+        clearError();
+      }
+    }
+
+    async function startMic(targetSampleRate) {
       micStream = await navigator.mediaDevices.getUserMedia({
         audio: {
           echoCancellation: true,
@@ -1412,7 +1462,9 @@
       URL.revokeObjectURL(workletUrl);
 
       const source = captureCtx.createMediaStreamSource(micStream);
-      const worklet = new AudioWorkletNode(captureCtx, "pcm16-downsampler");
+      const worklet = new AudioWorkletNode(captureCtx, "pcm16-downsampler", {
+        processorOptions: { targetSampleRate },
+      });
       worklet.port.onmessage = (event) => {
         if (!voiceActive || ws.readyState !== WebSocket.OPEN) return;
         const data = arrayBufferToBase64(event.data);
@@ -1521,14 +1573,19 @@
     // =========================================================================
     async function startVoice() {
       clearError();
+      const cfg = getSelectedProviderConfig();
       try {
         ensurePlayContext();
-        await startMic();
+        await startMic(cfg.inputSampleRate);
         voiceActive = true;
         toggleVoiceBtn.textContent = "Stop voice";
         toggleVoiceBtn.className = "danger";
         setVoiceMode("connecting", "CONNECTING");
-        ws.send(JSON.stringify({ type: "start_voice", voiceName: voiceSelect.value }));
+        ws.send(JSON.stringify({
+          type: "start_voice",
+          provider: providerSelect.value,
+          voiceName: voiceSelect.value,
+        }));
       } catch (err) {
         stopMic();
         showError(`Mic error: ${err.message || err}`);
@@ -1553,6 +1610,11 @@
     waveViewport.addEventListener("click", () => {
       if (voiceActive) stopVoice();
       else void startVoice();
+    });
+
+    providerSelect.addEventListener("change", () => {
+      if (voiceActive) stopVoice();
+      syncProviderUI();
     });
 
     approvalToggle.addEventListener("change", () => {
@@ -1607,10 +1669,13 @@
       const msg = JSON.parse(event.data);
 
       if (msg.type === "init") {
-        modelChip.textContent = `model: ${msg.config.model}`;
+        if (msg.config.providers) {
+          providerConfigs = msg.config.providers;
+        }
+        providerSelect.value = msg.config.defaultVoiceProvider || "gemini";
+        syncProviderUI();
         contextChip.textContent = `${msg.config.repos.length} repos / ${msg.config.skills.length} skills`;
         approvalToggle.checked = Boolean(msg.config.requireApproval);
-        if (msg.config.voiceName) voiceSelect.value = msg.config.voiceName;
 
         if (Array.isArray(msg.config.agents) && msg.config.agents.length > 0) {
           manualAgent.innerHTML = "";
@@ -1630,9 +1695,6 @@
           manualRepo.appendChild(opt);
         }
 
-        if (!msg.config.hasApiKey) {
-          showError("GEMINI_API_KEY is missing. Copy .env.example to .env and add your key, then restart.");
-        }
         for (const task of msg.tasks) tasks.set(task.id, task);
         renderTasks();
         return;

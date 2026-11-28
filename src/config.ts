@@ -2,10 +2,16 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { resolve } from "node:path";
 
+export type VoiceProviderName = "gemini" | "openai";
+
 export interface AppConfig {
+  defaultVoiceProvider: VoiceProviderName;
   geminiApiKey: string;
   geminiLiveModel: string;
   voiceName: string;
+  openaiApiKey: string;
+  openaiRealtimeModel: string;
+  openaiVoiceName: string;
   workspaceDir: string;
   allowedRoots: string[];
   reposRoot: string | null;
@@ -76,7 +82,6 @@ export function loadConfig(): AppConfig {
     new Set([workspaceDir, ...(reposRoot ? [reposRoot] : []), ...extraAllowedRoots]),
   );
 
-  // Default to repo-local ./skills plus any extra SKILLS_DIRS configured in .env.
   const localSkillsDir = resolve(workspaceDir, "skills");
   const localClaudeSkillsDir = resolve(workspaceDir, ".claude/skills");
   const extraSkillsDirs = parseCsvPaths(process.env.SKILLS_DIRS);
@@ -84,7 +89,6 @@ export function loadConfig(): AppConfig {
     new Set([localSkillsDir, localClaudeSkillsDir, ...extraSkillsDirs].filter(existsSync)),
   );
 
-  // Default to repo-local ./context plus any extra CONTEXT_DIRS configured in .env.
   const localContextDir = resolve(workspaceDir, "context");
   const extraContextDirs = parseCsvPaths(process.env.CONTEXT_DIRS);
   const contextDirs = Array.from(
@@ -100,6 +104,19 @@ export function loadConfig(): AppConfig {
     new Set([...defaultContextFiles, ...extraContextFiles].filter(existsSync)),
   );
 
+  const geminiApiKey = process.env.GEMINI_API_KEY?.trim() ?? "";
+  const openaiApiKey = process.env.OPENAI_API_KEY?.trim() ?? "";
+
+  const providerEnv = process.env.VOICE_PROVIDER?.trim().toLowerCase();
+  const defaultVoiceProvider: VoiceProviderName =
+    providerEnv === "openai"
+      ? "openai"
+      : providerEnv === "gemini"
+        ? "gemini"
+        : !geminiApiKey && openaiApiKey
+          ? "openai"
+          : "gemini";
+
   const portRaw = Number.parseInt(process.env.PORT ?? "3000", 10);
   const silenceEnv = process.env.SILENCE_DURATION_MS?.trim();
   const silenceRaw = silenceEnv ? Number.parseInt(silenceEnv, 10) : Number.NaN;
@@ -108,10 +125,14 @@ export function loadConfig(): AppConfig {
     thinkingRaw !== undefined && thinkingRaw !== "" ? Number.parseInt(thinkingRaw, 10) : Number.NaN;
 
   return {
-    geminiApiKey: process.env.GEMINI_API_KEY?.trim() ?? "",
+    defaultVoiceProvider,
+    geminiApiKey,
     geminiLiveModel:
       process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-2.5-flash-native-audio-preview-12-2025",
     voiceName: process.env.GEMINI_VOICE_NAME?.trim() || "Puck",
+    openaiApiKey,
+    openaiRealtimeModel: process.env.OPENAI_REALTIME_MODEL?.trim() || "gpt-realtime",
+    openaiVoiceName: process.env.OPENAI_VOICE_NAME?.trim() || "ash",
     workspaceDir,
     allowedRoots,
     reposRoot,

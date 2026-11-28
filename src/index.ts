@@ -24,17 +24,16 @@ const server = createAppServer(config, taskManager, workspaceContext);
 
 server.listen(config.port, "127.0.0.1", () => {
   console.log(`agent-realtime-chat listening on http://localhost:${config.port}`);
-  console.log(`Model:     ${config.geminiLiveModel}`);
   console.log(
-    `Voice:     ${config.voiceName} (VAD: ${config.silenceDurationMs ? `${config.silenceDurationMs}ms` : "Gemini default"})`,
+    `Voice:     default=${config.defaultVoiceProvider} | gemini=${config.geminiApiKey ? config.geminiLiveModel : "unconfigured"} | openai=${config.openaiApiKey ? config.openaiRealtimeModel : "unconfigured"}`,
   );
   console.log(`Workspace: ${config.workspaceDir}`);
   console.log(`Approval:  ${config.requireApproval ? "required before dispatch" : "auto-run"}`);
   console.log(
     `Context:   ${workspaceContext.snapshot.repos.length} repos, ${workspaceContext.snapshot.skills.length} skills, ${workspaceContext.snapshot.contextSnippets.length} context files`,
   );
-  if (!config.geminiApiKey) {
-    console.warn("Warning: GEMINI_API_KEY is not set. Add it to .env to enable Gemini Live.");
+  if (!config.geminiApiKey && !config.openaiApiKey) {
+    console.warn("Warning: Set GEMINI_API_KEY and/or OPENAI_API_KEY in .env to enable voice.");
   }
 });
 

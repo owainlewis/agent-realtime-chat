@@ -4,10 +4,12 @@ import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type WebSocket, WebSocketServer } from "ws";
 import { AGENT_ADAPTERS, isAgentName } from "./agents.js";
-import type { AppConfig } from "./config.js";
+import type { AppConfig, VoiceProviderName } from "./config.js";
 import type { WorkspaceContext } from "./context.js";
 import { GeminiLiveBridge } from "./gemini-live.js";
+import { OpenAIRealtimeBridge } from "./openai-realtime.js";
 import type { TaskManager } from "./task-manager.js";
+import type { VoiceBridge, VoiceBridgeCallbacks } from "./voice-tools.js";
 
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_INDEX_PATH = resolve(CURRENT_DIR, "../public/index.html");
@@ -20,6 +22,7 @@ interface ClientMessage {
   agent?: string;
   prompt?: string;
   cwd?: string;
+  provider?: string;
   voiceName?: string;
   requestId?: string;
   ok?: boolean;
@@ -37,6 +40,43 @@ export function isAllowedOrigin(origin: string | undefined, port: number): boole
   if (!origin) return true;
   const allowed = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
   return allowed.has(origin);
+}
+
+function createVoiceBridge(
+  provider: VoiceProviderName,
+  voiceName: string | undefined,
+  config: AppConfig,
+  taskManager: TaskManager,
+  workspaceContext: WorkspaceContext,
+  callbacks: VoiceBridgeCallbacks,
+): VoiceBridge {
+  if (provider === "openai") {
+    return new OpenAIRealtimeBridge(
+      {
+        apiKey: config.openaiApiKey,
+        model: config.openaiRealtimeModel,
+        voiceName: voiceName?.trim() || config.openaiVoiceName,
+        workspaceDir: config.workspaceDir,
+      },
+      taskManager,
+      workspaceContext,
+      callbacks,
+    );
+  }
+
+  return new GeminiLiveBridge(
+    {
+      apiKey: config.geminiApiKey,
+      model: config.geminiLiveModel,
+      voiceName: voiceName?.trim() || config.voiceName,
+      workspaceDir: config.workspaceDir,
+      silenceDurationMs: config.silenceDurationMs,
+      thinkingBudget: config.thinkingBudget,
+    },
+    taskManager,
+    workspaceContext,
+    callbacks,
+  );
 }
 
 export function createAppServer(
@@ -57,13 +97,27 @@ export function createAppServer(
       res.end(
         JSON.stringify({
           ok: true,
-          model: config.geminiLiveModel,
-          voiceName: config.voiceName,
+          defaultVoiceProvider: config.defaultVoiceProvider,
+          providers: {
+            gemini: {
+              configured: Boolean(config.geminiApiKey),
+              model: config.geminiLiveModel,
+              voiceName: config.voiceName,
+              inputSampleRate: 16000,
+              supportsScreenVision: true,
+            },
+            openai: {
+              configured: Boolean(config.openaiApiKey),
+              model: config.openaiRealtimeModel,
+              voiceName: config.openaiVoiceName,
+              inputSampleRate: 24000,
+              supportsScreenVision: false,
+            },
+          },
           workspaceDir: config.workspaceDir,
           requireApproval: taskManager.requireApproval,
           repoCount: workspaceContext.snapshot.repos.length,
           skillCount: workspaceContext.snapshot.skills.length,
-          hasApiKey: Boolean(config.geminiApiKey),
           agents: Object.keys(AGENT_ADAPTERS),
         }),
       );
@@ -81,7 +135,7 @@ export function createAppServer(
   });
 
   wss.on("connection", (ws: WebSocket) => {
-    let liveBridge: GeminiLiveBridge | null = null;
+    let liveBridge: VoiceBridge | null = null;
     const pendingScreenRequests = new Map<
       string,
       (res: { ok: boolean; message: string }) => void
@@ -115,13 +169,41 @@ export function createAppServer(
     sendJson(ws, {
       type: "init",
       config: {
-        model: config.geminiLiveModel,
-        voiceName: config.voiceName,
+        defaultVoiceProvider: config.defaultVoiceProvider,
+        providers: {
+          gemini: {
+            label: "Gemini Live",
+            configured: Boolean(config.geminiApiKey),
+            model: config.geminiLiveModel,
+            defaultVoice: config.voiceName,
+            voices: ["Puck", "Charon", "Kore", "Fenrir", "Aoede"],
+            inputSampleRate: 16000,
+            supportsScreenVision: true,
+          },
+          openai: {
+            label: "OpenAI Realtime",
+            configured: Boolean(config.openaiApiKey),
+            model: config.openaiRealtimeModel,
+            defaultVoice: config.openaiVoiceName,
+            voices: [
+              "ash",
+              "alloy",
+              "ballad",
+              "coral",
+              "echo",
+              "marin",
+              "sage",
+              "shimmer",
+              "verse",
+            ],
+            inputSampleRate: 24000,
+            supportsScreenVision: false,
+          },
+        },
         workspaceDir: config.workspaceDir,
         requireApproval: taskManager.requireApproval,
         repos: workspaceContext.snapshot.repos.map((r) => r.name),
         skills: workspaceContext.snapshot.skills.map((s) => s.name),
-        hasApiKey: Boolean(config.geminiApiKey),
         agents: Object.values(AGENT_ADAPTERS).map((a) => ({
           name: a.name,
           label: a.label,
@@ -145,16 +227,17 @@ export function createAppServer(
           liveBridge = null;
         }
 
-        const voiceName = msg.voiceName?.trim() || config.voiceName;
-        liveBridge = new GeminiLiveBridge(
-          {
-            apiKey: config.geminiApiKey,
-            model: config.geminiLiveModel,
-            voiceName,
-            workspaceDir: config.workspaceDir,
-            silenceDurationMs: config.silenceDurationMs,
-            thinkingBudget: config.thinkingBudget,
-          },
+        const provider: VoiceProviderName =
+          msg.provider === "openai"
+            ? "openai"
+            : msg.provider === "gemini"
+              ? "gemini"
+              : config.defaultVoiceProvider;
+
+        liveBridge = createVoiceBridge(
+          provider,
+          msg.voiceName,
+          config,
           taskManager,
           workspaceContext,
           {
@@ -162,7 +245,7 @@ export function createAppServer(
             onInterrupted: () => sendJson(ws, { type: "interrupted" }),
             onTurnComplete: () => sendJson(ws, { type: "turn_complete" }),
             onTranscript: (role, text) => sendJson(ws, { type: "transcript", role, text }),
-            onStatus: (status) => sendJson(ws, { type: "voice_status", status }),
+            onStatus: (status) => sendJson(ws, { type: "voice_status", status, provider }),
             onError: (message) => sendJson(ws, { type: "error", message }),
             onRequestScreenCapture: requestScreenCapture,
           },
@@ -173,7 +256,7 @@ export function createAppServer(
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);
           sendJson(ws, { type: "error", message });
-          sendJson(ws, { type: "voice_status", status: "disconnected" });
+          sendJson(ws, { type: "voice_status", status: "disconnected", provider });
           liveBridge = null;
         }
         return;
