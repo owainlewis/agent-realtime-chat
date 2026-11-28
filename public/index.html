@@ -24,8 +24,8 @@
       margin: 0;
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
       background:
-        radial-gradient(ellipse 70% 50% at 32% 50%, rgba(14, 165, 233, 0.08), transparent 65%),
-        radial-gradient(ellipse 50% 45% at 75% 25%, rgba(139, 92, 246, 0.06), transparent 60%),
+        radial-gradient(circle at 32% 48%, rgba(14, 165, 233, 0.08), transparent 52%),
+        radial-gradient(circle at 75% 22%, rgba(139, 92, 246, 0.06), transparent 48%),
         var(--bg);
       color: var(--text);
       height: 100vh;
@@ -117,7 +117,7 @@
       body { overflow-y: auto; height: auto; min-height: 100vh; }
       main {
         grid-template-columns: 1fr;
-        grid-template-rows: minmax(420px, 56vh) minmax(300px, auto);
+        grid-template-rows: minmax(460px, 58vh) minmax(300px, auto);
       }
     }
 
@@ -206,26 +206,42 @@
 
     .banner.visible { display: block; }
 
-    .wave-viewport {
+    .orb-viewport {
       position: relative;
       flex: 1;
       width: 100%;
-      min-height: 260px;
+      min-height: 300px;
       display: flex;
       align-items: center;
       justify-content: center;
       cursor: pointer;
     }
 
-    #waveCanvas {
+    .orb-stack {
+      position: relative;
+      width: min(100%, 540px);
+      height: min(100%, 520px);
+      aspect-ratio: 1 / 1;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .orb-stack canvas {
+      position: absolute;
+      inset: 0;
       width: 100%;
       height: 100%;
       display: block;
     }
 
+    #overlayCanvas {
+      pointer-events: none;
+    }
+
     .live-caption {
       width: 100%;
-      max-width: 620px;
+      max-width: 600px;
       min-height: 54px;
       text-align: center;
       padding: 6px 16px;
@@ -274,7 +290,7 @@
       gap: 8px;
       padding: 8px 11px;
       border-radius: 999px;
-      background: rgba(12, 16, 28, 0.72);
+      background: rgba(12, 16, 28, 0.74);
       border: 1px solid rgba(255, 255, 255, 0.09);
       backdrop-filter: blur(22px);
       box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
@@ -695,14 +711,17 @@
 
       <div id="errorBanner" class="banner"></div>
 
-      <div id="waveViewport" class="wave-viewport" title="Click waveform to toggle voice">
-        <canvas id="waveCanvas"></canvas>
+      <div id="orbViewport" class="orb-viewport" title="Click orb to toggle voice">
+        <div class="orb-stack">
+          <canvas id="glCanvas"></canvas>
+          <canvas id="overlayCanvas"></canvas>
+        </div>
       </div>
 
       <div class="live-caption">
         <div id="captionRole" class="caption-role"></div>
         <div id="captionText" class="caption-placeholder">
-          Click the waveform or Start voice to talk.
+          Click the orb or Start voice to talk.
         </div>
       </div>
 
@@ -781,8 +800,9 @@
     const voiceSelect = document.getElementById("voiceSelect");
     const toggleVoiceBtn = document.getElementById("toggleVoiceBtn");
     const demoModeBtn = document.getElementById("demoModeBtn");
-    const waveViewport = document.getElementById("waveViewport");
-    const waveCanvas = document.getElementById("waveCanvas");
+    const orbViewport = document.getElementById("orbViewport");
+    const glCanvas = document.getElementById("glCanvas");
+    const overlayCanvas = document.getElementById("overlayCanvas");
     const captionRole = document.getElementById("captionRole");
     const captionText = document.getElementById("captionText");
     const interruptPill = document.getElementById("interruptPill");
@@ -830,12 +850,10 @@
     let captureCtx = null;
     let micAnalyser = null;
     let micFreqData = null;
-    let micTimeData = null;
 
     let playCtx = null;
     let speakerAnalyser = null;
     let speakerFreqData = null;
-    let speakerTimeData = null;
     let nextPlayTime = 0;
     const activeSources = new Set();
 
@@ -848,286 +866,367 @@
     let currentCaptionBuffer = "";
     let runningTaskCount = 0;
 
-    // Horizontal pulse ripples triggered on interrupt / dispatch / snapshot
-    const pulses = [];
+    let shockProgress = 1.0;
+    let shockColor = [1.0, 0.78, 0.25];
 
     const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${wsProtocol}//${location.host}/ws`);
 
     // =========================================================================
-    // Luminous Particle Stream + Layered Silk Audio Waveform (60fps, Lightweight)
+    // Fast WebGL2 Pulsing 3D Volumetric Orb (3-octave FBM, ACES Filmic, 60fps)
     // =========================================================================
-    const ctx = waveCanvas.getContext("2d");
+    const VERT_SRC = `#version 300 es
+      in vec2 aPos;
+      out vec2 vUv;
+      void main() {
+        vUv = aPos;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
 
-    // Pre-rendered soft radial glow sprite so 400+ particles cost almost zero CPU/GPU
-    function createGlowSprite() {
-      const s = document.createElement("canvas");
-      s.width = 32;
-      s.height = 32;
-      const g = s.getContext("2d");
-      const grad = g.createRadialGradient(16, 16, 0, 16, 16, 16);
-      grad.addColorStop(0, "rgba(255,255,255,1)");
-      grad.addColorStop(0.35, "rgba(255,255,255,0.55)");
-      grad.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = grad;
-      g.fillRect(0, 0, 32, 32);
-      return s;
-    }
-    const glowSprite = createGlowSprite();
+    const FRAG_SRC = `#version 300 es
+      precision highp float;
 
-    const PARTICLE_COUNT = 380;
-    const particles = Array.from({ length: PARTICLE_COUNT }, (_, i) => {
-      const band = i % 3; // 0: tight core ribbon, 1: mid aurora stream, 2: floating bokeh dust
+      in vec2 vUv;
+      out vec4 fragColor;
+
+      uniform float uTime;
+      uniform float uBass;
+      uniform float uMid;
+      uniform float uHigh;
+      uniform float uSpeakMix;
+      uniform float uActiveMix;
+      uniform float uAgentMix;
+      uniform float uShock;
+      uniform vec3 uShockColor;
+
+      float hash(vec3 p) {
+        p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
+        p *= 17.0;
+        return fract(p.x * p.y * p.z * (p.x + p.y + p.z));
+      }
+
+      float noise(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(mix(hash(i + vec3(0,0,0)), hash(i + vec3(1,0,0)), f.x),
+              mix(hash(i + vec3(0,1,0)), hash(i + vec3(1,1,0)), f.x), f.y),
+          mix(mix(hash(i + vec3(0,0,1)), hash(i + vec3(1,0,1)), f.x),
+              mix(hash(i + vec3(0,1,1)), hash(i + vec3(1,1,1)), f.x), f.y),
+          f.z
+        );
+      }
+
+      // 3-octave FBM: silky volumetric liquid look at less than half the GPU cost.
+      float fbm(vec3 p) {
+        float v = 0.0;
+        float a = 0.54;
+        mat3 rot = mat3(
+           0.80,  0.60,  0.00,
+          -0.60,  0.80,  0.00,
+           0.00,  0.00,  1.00
+        );
+        for (int i = 0; i < 3; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.04 + vec3(0.17, -0.23, 0.31);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      vec3 aces(vec3 x) {
+        const float a = 2.51;
+        const float b = 0.03;
+        const float c = 2.43;
+        const float d = 0.59;
+        const float e = 0.14;
+        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      }
+
+      void main() {
+        vec2 p = vUv;
+        float r = length(p);
+        float energy = clamp(uBass * 0.72 + uMid * 0.48 + uHigh * 0.28, 0.0, 1.5);
+
+        // Organic pulsing breath + smooth audio expansion
+        float breath = sin(uTime * 1.8) * 0.014;
+        float angle = atan(p.y, p.x);
+        float ripple =
+          sin(angle * 3.0 + uTime * 2.1) * (0.008 + uMid * 0.052) +
+          cos(angle * 5.0 - uTime * 2.7) * (0.006 + uHigh * 0.036);
+
+        float sphereR = 0.455 + breath + uBass * 0.075 + ripple * (0.25 + uActiveMix * 0.75);
+
+        // Smooth state palettes
+        vec3 idleDeep    = vec3(0.06, 0.14, 0.38);
+        vec3 idleMid     = vec3(0.24, 0.44, 0.95);
+        vec3 idleBright  = vec3(0.70, 0.87, 1.00);
+
+        vec3 listenDeep  = vec3(0.03, 0.22, 0.48);
+        vec3 listenMid   = vec3(0.14, 0.74, 0.99);
+        vec3 listenBright= vec3(0.82, 0.97, 1.00);
+
+        vec3 speakDeep   = vec3(0.02, 0.27, 0.34);
+        vec3 speakMid    = vec3(0.14, 0.89, 0.67);
+        vec3 speakBright = vec3(0.96, 0.99, 0.88);
+
+        vec3 cDeep   = mix(mix(idleDeep, listenDeep, uActiveMix), speakDeep, uSpeakMix);
+        vec3 cMid    = mix(mix(idleMid, listenMid, uActiveMix), speakMid, uSpeakMix);
+        vec3 cBright = mix(mix(idleBright, listenBright, uActiveMix), speakBright, uSpeakMix);
+        vec3 agentViolet = vec3(0.62, 0.36, 0.98);
+
+        // Soft pulsing outer aura bloom
+        float distOutside = max(0.0, r - sphereR);
+        float halo = exp(-distOutside * (4.4 - energy * 1.15));
+        float haloWide = exp(-r * 2.1);
+        vec3 col = cMid * halo * (0.32 + energy * 0.52) + cDeep * haloWide * 0.34;
+        col += agentViolet * halo * uAgentMix * 0.26;
+
+        if (r < sphereR + 0.024) {
+          float normR = clamp(r / sphereR, 0.0, 1.0);
+          float z = sqrt(max(0.0001, 1.0 - normR * normR));
+          vec3 N = normalize(vec3(p / sphereR, z));
+
+          float t = uTime * (0.42 + energy * 0.78);
+          float ct = cos(t * 0.42);
+          float st = sin(t * 0.42);
+          vec3 rp = vec3(N.x * ct - N.z * st, N.y, N.x * st + N.z * ct);
+
+          vec3 q = vec3(
+            fbm(rp * 2.1 + vec3(0.0, t * 0.34, 0.0)),
+            fbm(rp * 2.1 + vec3(4.8, 1.2, -t * 0.28)),
+            fbm(rp * 2.1 + vec3(-2.6, t * 0.24, 3.0))
+          );
+
+          vec3 warp = rp * (2.5 + uMid * 1.25) + q * (1.65 + energy * 0.9);
+          float f1 = fbm(warp + vec3(t * 0.20, -t * 0.16, 0.0));
+          float f2 = fbm(warp * 1.42 - vec3(0.0, t * 0.30, t * 0.14));
+
+          float ribbon1 = smoothstep(0.30, 0.76, f1);
+          float ribbon2 = smoothstep(0.40, 0.84, f2);
+          float coreGlow = pow(z, 1.5);
+
+          float fresnel = pow(1.0 - z, 2.55);
+          vec3 prism = vec3(
+            0.55 + 0.45 * sin(angle * 2.0 + uTime * 0.85),
+            0.65 + 0.35 * sin(angle * 2.0 + uTime * 0.85 + 2.094),
+            0.75 + 0.25 * sin(angle * 2.0 + uTime * 0.85 + 4.188)
+          );
+
+          vec3 lightDir = normalize(vec3(-0.45, 0.55, 0.72));
+          vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+          float spec = pow(max(dot(N, halfVec), 0.0), 42.0);
+          float diff = max(dot(N, lightDir), 0.0);
+
+          vec3 orbCol = cDeep * (0.55 + diff * 0.35);
+          orbCol = mix(orbCol, cMid, ribbon1 * (0.78 + energy * 0.36));
+          orbCol += cBright * ribbon2 * (0.48 + energy * 0.76) * (0.52 + coreGlow * 0.7);
+          orbCol += agentViolet * smoothstep(0.45, 0.85, q.x) * uAgentMix * 0.55;
+          orbCol += cBright * pow(coreGlow, 2.3) * (0.30 + energy * 1.0);
+          orbCol += mix(cBright, prism, 0.32) * fresnel * (1.18 + uHigh * 1.15 + energy * 0.45);
+          orbCol += vec3(1.0) * spec * (0.55 + uHigh * 0.42);
+
+          float edgeMask = 1.0 - smoothstep(sphereR - 0.018, sphereR + 0.014, r);
+          col = mix(col, orbCol, edgeMask);
+        }
+
+        if (uShock < 0.99) {
+          float swR = sphereR * (0.85 + uShock * 1.35);
+          float swBand = exp(-pow((r - swR) * 26.0, 2.0));
+          col += uShockColor * swBand * (1.0 - uShock) * 1.4;
+        }
+
+        col = aces(col);
+        float alpha = clamp(max(max(col.r, col.g), col.b) * 1.65, 0.0, 1.0);
+        alpha *= 1.0 - smoothstep(0.84, 1.0, r);
+        fragColor = vec4(col, alpha);
+      }
+    `;
+
+    function initWebGLOrb() {
+      const gl = glCanvas.getContext("webgl2", {
+        alpha: true,
+        antialias: true,
+        premultipliedAlpha: false,
+      });
+      if (!gl) return null;
+
+      function compile(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          console.error("Shader compile error:", gl.getShaderInfoLog(shader));
+          return null;
+        }
+        return shader;
+      }
+
+      const vs = compile(gl.VERTEX_SHADER, VERT_SRC);
+      const fs = compile(gl.FRAGMENT_SHADER, FRAG_SRC);
+      if (!vs || !fs) return null;
+
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        console.error("Program link error:", gl.getProgramInfoLog(prog));
+        return null;
+      }
+
+      const buf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+      gl.bufferData(
+        gl.ARRAY_BUFFER,
+        new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]),
+        gl.STATIC_DRAW,
+      );
+
+      const loc = gl.getAttribLocation(prog, "aPos");
+      gl.enableVertexAttribArray(loc);
+      gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+      gl.useProgram(prog);
       return {
-        x: Math.random(),
-        yOffset: (Math.random() - 0.5) * (band === 0 ? 0.14 : band === 1 ? 0.34 : 0.72),
-        speed: (band === 0 ? 0.0014 : band === 1 ? 0.00095 : 0.00045) * (0.65 + Math.random() * 0.9),
-        phase: Math.random() * Math.PI * 2,
-        freq: 1.5 + Math.random() * 3.0,
-        size: band === 0 ? 1.6 + Math.random() * 2.2 : band === 1 ? 1.2 + Math.random() * 2.0 : 0.8 + Math.random() * 1.8,
-        band,
-        depth: 0.35 + Math.random() * 0.65,
+        gl,
+        uTime: gl.getUniformLocation(prog, "uTime"),
+        uBass: gl.getUniformLocation(prog, "uBass"),
+        uMid: gl.getUniformLocation(prog, "uMid"),
+        uHigh: gl.getUniformLocation(prog, "uHigh"),
+        uSpeakMix: gl.getUniformLocation(prog, "uSpeakMix"),
+        uActiveMix: gl.getUniformLocation(prog, "uActiveMix"),
+        uAgentMix: gl.getUniformLocation(prog, "uAgentMix"),
+        uShock: gl.getUniformLocation(prog, "uShock"),
+        uShockColor: gl.getUniformLocation(prog, "uShockColor"),
       };
-    });
+    }
 
-    let smoothEnergy = 0;
+    const webgl = initWebGLOrb();
+    const octx = overlayCanvas.getContext("2d");
+
+    // 3D orbiting starlight particles around the pulsing orb
+    const motes = Array.from({ length: 72 }, (_, i) => ({
+      angle: (i / 72) * Math.PI * 2,
+      radius: 0.49 + Math.random() * 0.26,
+      speed: (0.09 + Math.random() * 0.22) * (i % 2 === 0 ? 1 : -1),
+      tilt: 0.35 + Math.random() * 0.65,
+      phase: Math.random() * Math.PI * 2,
+      size: 0.75 + Math.random() * 1.45,
+    }));
+
     let smoothBass = 0;
     let smoothMid = 0;
+    let smoothHigh = 0;
     let speakMix = 0;
     let activeMix = 0;
     let agentMix = 0;
 
-    function syncCanvasSize() {
-      const rect = waveCanvas.getBoundingClientRect();
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      const w = Math.max(320, Math.round(rect.width * dpr));
-      const h = Math.max(220, Math.round(rect.height * dpr));
-      if (waveCanvas.width !== w || waveCanvas.height !== h) {
-        waveCanvas.width = w;
-        waveCanvas.height = h;
+    function syncCanvasSizes() {
+      const rect = glCanvas.getBoundingClientRect();
+      // Cap DPR at 1.5 so WebGL stays ultra-smooth without ever competing with audio.
+      const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const w = Math.max(260, Math.round(rect.width * dpr));
+      const h = Math.max(260, Math.round(rect.height * dpr));
+      if (glCanvas.width !== w || glCanvas.height !== h) {
+        glCanvas.width = w;
+        glCanvas.height = h;
+        overlayCanvas.width = w;
+        overlayCanvas.height = h;
       }
-      return { w, h, dpr };
+      return { w, h };
     }
 
-    function readAudio(analyser, freqBuf, timeBuf) {
-      if (!analyser || !freqBuf || !timeBuf) {
-        return { bass: 0, mid: 0, energy: 0, freq: null, time: null };
-      }
-      analyser.getByteFrequencyData(freqBuf);
-      analyser.getByteTimeDomainData(timeBuf);
+    function readBands(analyser, buf) {
+      if (!analyser || !buf) return { bass: 0, mid: 0, high: 0 };
+      analyser.getByteFrequencyData(buf);
       let b = 0;
       let m = 0;
-      for (let i = 1; i < 10; i++) b += freqBuf[i];
-      for (let i = 10; i < 36; i++) m += freqBuf[i];
-      const bass = b / (9 * 255);
-      const mid = m / (26 * 255);
-      return { bass, mid, energy: Math.min(1, bass * 0.65 + mid * 0.6), freq: freqBuf, time: timeBuf };
+      let hi = 0;
+      for (let i = 1; i < 8; i++) b += buf[i];
+      for (let i = 8; i < 28; i++) m += buf[i];
+      for (let i = 28; i < 64; i++) hi += buf[i];
+      return {
+        bass: b / (7 * 255),
+        mid: m / (20 * 255),
+        high: hi / (36 * 255),
+      };
     }
 
-    function lerp(a, b, t) {
-      return a + (b - a) * t;
+    function triggerShockwave(rgbFloat) {
+      shockProgress = 0.0;
+      shockColor = rgbFloat;
     }
 
-    function lerpColor(c1, c2, t) {
-      return [
-        Math.round(lerp(c1[0], c2[0], t)),
-        Math.round(lerp(c1[1], c2[1], t)),
-        Math.round(lerp(c1[2], c2[2], t)),
-      ];
+    function drawOverlay(w, h, t, bass, mid) {
+      octx.clearRect(0, 0, w, h);
+      const cx = w / 2;
+      const cy = h / 2;
+      const half = Math.min(w, h) * 0.5;
+      const energy = Math.min(1, bass * 0.75 + mid * 0.5);
+
+      for (const m of motes) {
+        const a = m.angle + t * m.speed * (1 + energy * 1.9);
+        const orbitR = half * (m.radius + energy * 0.09);
+        const x = cx + Math.cos(a) * orbitR;
+        const y = cy + Math.sin(a) * orbitR * m.tilt + Math.sin(t * 1.5 + m.phase) * half * 0.04;
+        const twinkle = 0.25 + 0.75 * (0.5 + 0.5 * Math.sin(t * 2.6 + m.phase));
+        const alpha = twinkle * (0.16 + energy * 0.52);
+        octx.fillStyle = `rgba(240, 249, 255, ${alpha})`;
+        octx.beginPath();
+        octx.arc(x, y, m.size * (w / 620 + 0.45), 0, Math.PI * 2);
+        octx.fill();
+      }
     }
 
-    function triggerPulse(rgb) {
-      pulses.push({ progress: 0, rgb });
-    }
-
-    function drawFrame(nowMs) {
-      const { w, h } = syncCanvasSize();
+    function animate(nowMs) {
+      const { w, h } = syncCanvasSizes();
       const t = nowMs * 0.001;
-      const midY = h * 0.5;
 
-      ctx.clearRect(0, 0, w, h);
+      const mic = voiceActive ? readBands(micAnalyser, micFreqData) : { bass: 0, mid: 0, high: 0 };
+      const spk = activeSources.size > 0 ? readBands(speakerAnalyser, speakerFreqData) : { bass: 0, mid: 0, high: 0 };
 
-      const mic = voiceActive ? readAudio(micAnalyser, micFreqData, micTimeData) : { bass: 0, mid: 0, energy: 0, freq: null, time: null };
-      const spk = activeSources.size > 0 ? readAudio(speakerAnalyser, speakerFreqData, speakerTimeData) : { bass: 0, mid: 0, energy: 0, freq: null, time: null };
+      const isSpeaking = voiceMode === "speaking" || spk.bass + spk.mid > 0.05;
+      const targetBass = isSpeaking ? spk.bass * 2.2 : mic.bass * 2.4;
+      const targetMid  = isSpeaking ? spk.mid * 2.4  : mic.mid * 2.5;
+      const targetHigh = isSpeaking ? spk.high * 2.4 : mic.high * 2.4;
 
-      const isSpeaking = voiceMode === "speaking" || spk.energy > 0.04;
-      const activeAudio = isSpeaking ? spk : mic;
+      smoothBass += (Math.min(1.2, targetBass) - smoothBass) * 0.2;
+      smoothMid  += (Math.min(1.2, targetMid)  - smoothMid)  * 0.22;
+      smoothHigh += (Math.min(1.2, targetHigh) - smoothHigh) * 0.24;
 
-      smoothBass += (Math.min(1.1, activeAudio.bass * 2.1) - smoothBass) * 0.22;
-      smoothMid += (Math.min(1.1, activeAudio.mid * 2.3) - smoothMid) * 0.22;
-      smoothEnergy += (Math.min(1.15, activeAudio.energy * 2.3 + (voiceActive ? 0.06 : 0.02)) - smoothEnergy) * 0.18;
-
-      speakMix += ((isSpeaking ? 1 : 0) - speakMix) * 0.08;
+      speakMix  += ((isSpeaking ? 1 : 0) - speakMix) * 0.08;
       activeMix += ((voiceActive ? 1 : 0) - activeMix) * 0.08;
-      agentMix += ((runningTaskCount > 0 ? 1 : 0) - agentMix) * 0.06;
+      agentMix  += ((runningTaskCount > 0 ? 1 : 0) - agentMix) * 0.06;
 
-      // Smooth cinematic palette blending
-      const idlePrimary = [99, 130, 246];
-      const listenPrimary = [56, 189, 248];
-      const speakPrimary = [45, 224, 168];
-
-      const idleSecondary = [129, 140, 248];
-      const listenSecondary = [99, 102, 241];
-      const speakSecondary = [56, 189, 248];
-      const agentViolet = [167, 139, 250];
-
-      const baseP = lerpColor(idlePrimary, listenPrimary, activeMix);
-      const primary = lerpColor(baseP, speakPrimary, speakMix);
-      const baseS = lerpColor(idleSecondary, listenSecondary, activeMix);
-      let secondary = lerpColor(baseS, speakSecondary, speakMix);
-      if (agentMix > 0.02) {
-        secondary = lerpColor(secondary, agentViolet, agentMix * 0.65);
-      }
-      const highlight = lerpColor([224, 242, 254], [254, 249, 215], speakMix);
-
-      const rgba = (rgb, a) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`;
-
-      // 1. Soft horizontal ambient aurora glow behind the waveform
-      const glowGrad = ctx.createRadialGradient(w * 0.5, midY, 10, w * 0.5, midY, w * 0.46);
-      glowGrad.addColorStop(0, rgba(primary, 0.14 + smoothEnergy * 0.16));
-      glowGrad.addColorStop(0.55, rgba(secondary, 0.05 + smoothEnergy * 0.06));
-      glowGrad.addColorStop(1, "rgba(3, 5, 10, 0)");
-      ctx.fillStyle = glowGrad;
-      ctx.fillRect(0, 0, w, h);
-
-      // 2. Flowing luminous particles riding the live harmonic wave
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-
-      const waveAmpBase = h * (0.045 + smoothEnergy * 0.24);
-
-      for (const p of particles) {
-        p.x += p.speed * (1 + smoothEnergy * 3.4);
-        if (p.x > 1.04) p.x = -0.04;
-
-        // Smooth bell envelope so the stream tapers cleanly at left/right edges
-        const edgeEnv = Math.sin(Math.max(0, Math.min(1, p.x)) * Math.PI);
-        const env = edgeEnv * edgeEnv;
-
-        // Sample frequency energy at particle's horizontal position
-        let localSpec = 0;
-        if (activeAudio.freq) {
-          const symPos = Math.abs(p.x - 0.5) * 2; // 0 in center, 1 at edges
-          const binIdx = Math.min(48, Math.floor(symPos * 36) + 2);
-          localSpec = activeAudio.freq[binIdx] / 255;
-        }
-
-        const carrier =
-          Math.sin(p.x * Math.PI * 3.2 - t * (1.8 + smoothEnergy * 2.2) + p.phase * 0.25) * 0.6 +
-          Math.cos(p.x * Math.PI * 6.0 + t * 2.4 + p.phase * 0.4) * 0.4;
-
-        const spread = p.band === 0 ? (0.45 + localSpec * 1.4) : p.band === 1 ? (0.85 + smoothEnergy * 0.9) : 1.0;
-        const yWave = carrier * waveAmpBase * (p.band === 0 ? 1.05 : p.band === 1 ? 0.72 : 0.35) * env;
-        const yDrift = p.yOffset * h * spread * (0.55 + env * 0.65);
-        const px = p.x * w;
-        const py = midY + yWave + yDrift;
-
-        const shimmer = 0.55 + 0.45 * Math.sin(t * 3.2 + p.phase);
-        const alpha = Math.min(0.95, env * shimmer * p.depth * (p.band === 0 ? 0.52 + smoothEnergy * 0.55 : 0.28 + localSpec * 0.5));
-        if (alpha < 0.02) continue;
-
-        const radius = p.size * (w / 900 + 0.55) * (1 + localSpec * 0.9);
-        const col = p.band === 0 && localSpec > 0.35 ? highlight : p.band === 2 ? secondary : primary;
-
-        ctx.fillStyle = rgba(col, alpha);
-        ctx.beginPath();
-        ctx.arc(px, py, radius, 0, Math.PI * 2);
-        ctx.fill();
-
-        // Soft bloom halo on brightest core particles
-        if (p.band === 0 && (localSpec > 0.22 || smoothEnergy > 0.3)) {
-          ctx.globalAlpha = alpha * 0.42;
-          const haloSize = radius * 6.5;
-          ctx.drawImage(glowSprite, px - haloSize / 2, py - haloSize / 2, haloSize, haloSize);
-          ctx.globalAlpha = 1;
-        }
+      if (shockProgress < 1.0) {
+        shockProgress = Math.min(1.0, shockProgress + 0.028);
       }
 
-      // 3. Layered silky audio-reactive waveform ribbons (5 translucent strands)
-      const strands = [
-        { amp: 1.0,  freq: 2.6, speed: 2.3,  width: 2.6, col: highlight, alpha: 0.92, offset: 0 },
-        { amp: 0.82, freq: 3.4, speed: -1.9, width: 2.0, col: primary,   alpha: 0.78, offset: 1.1 },
-        { amp: 0.68, freq: 4.5, speed: 2.9,  width: 1.5, col: secondary, alpha: 0.62, offset: 2.3 },
-        { amp: 0.52, freq: 2.1, speed: -1.4, width: 1.2, col: primary,   alpha: 0.42, offset: 3.7 },
-        { amp: 0.35, freq: 5.8, speed: 3.6,  width: 1.0, col: secondary, alpha: 0.34, offset: 4.9 },
-      ];
-
-      const segments = 140;
-      const timeBuf = activeAudio.time;
-      const freqBuf = activeAudio.freq;
-
-      for (let s = 0; s < strands.length; s++) {
-        const strand = strands[s];
-        ctx.beginPath();
-        for (let i = 0; i <= segments; i++) {
-          const u = i / segments;
-          const x = u * w;
-          // Smooth Hanning window tapers wave smoothly at both ends
-          const win = Math.pow(Math.sin(u * Math.PI), 1.65);
-
-          // Blend real time-domain audio waveform with silky harmonic carriers
-          let liveWave = 0;
-          if (timeBuf && freqBuf) {
-            const tIdx = Math.floor(u * (timeBuf.length - 1));
-            const rawSample = (timeBuf[tIdx] - 128) / 128; // -1..1
-            const symPos = Math.abs(u - 0.5) * 2;
-            const fIdx = Math.min(44, Math.floor(symPos * 32) + 2);
-            const fBoost = freqBuf[fIdx] / 255;
-            liveWave = rawSample * (0.65 + fBoost * 1.15);
-          }
-
-          const harmonic =
-            Math.sin(u * Math.PI * strand.freq * 2 - t * strand.speed + strand.offset) * 0.55 +
-            Math.cos(u * Math.PI * (strand.freq + 1.5) * 2 + t * strand.speed * 0.7 + strand.offset) * 0.45;
-
-          const idleBreath = voiceActive ? 0.045 : 0.02;
-          const dy =
-            win *
-            strand.amp *
-            (harmonic * h * (idleBreath + smoothEnergy * 0.16) + liveWave * h * 0.24);
-
-          const y = midY + dy;
-          if (i === 0) ctx.moveTo(x, y);
-          else ctx.lineTo(x, y);
-        }
-
-        // Subtle horizontal fade gradient on each ribbon stroke
-        const lineGrad = ctx.createLinearGradient(0, 0, w, 0);
-        lineGrad.addColorStop(0.0, rgba(strand.col, 0));
-        lineGrad.addColorStop(0.18, rgba(strand.col, strand.alpha * (0.45 + smoothEnergy * 0.55)));
-        lineGrad.addColorStop(0.5, rgba(strand.col, strand.alpha));
-        lineGrad.addColorStop(0.82, rgba(strand.col, strand.alpha * (0.45 + smoothEnergy * 0.55)));
-        lineGrad.addColorStop(1.0, rgba(strand.col, 0));
-
-        ctx.strokeStyle = lineGrad;
-        ctx.lineWidth = strand.width * (w / 950 + 0.55);
-        ctx.lineCap = "round";
-        ctx.stroke();
+      if (webgl) {
+        const { gl } = webgl;
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.uniform1f(webgl.uTime, t);
+        gl.uniform1f(webgl.uBass, smoothBass);
+        gl.uniform1f(webgl.uMid, smoothMid);
+        gl.uniform1f(webgl.uHigh, smoothHigh);
+        gl.uniform1f(webgl.uSpeakMix, speakMix);
+        gl.uniform1f(webgl.uActiveMix, activeMix);
+        gl.uniform1f(webgl.uAgentMix, agentMix);
+        gl.uniform1f(webgl.uShock, shockProgress);
+        gl.uniform3fv(webgl.uShockColor, shockColor);
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
       }
 
-      // 4. Center horizontal shockwave pulses (interrupt / dispatch / snapshot)
-      for (let i = pulses.length - 1; i >= 0; i--) {
-        const pulse = pulses[i];
-        pulse.progress += 0.032;
-        if (pulse.progress >= 1) {
-          pulses.splice(i, 1);
-          continue;
-        }
-        const halfSpan = w * 0.5 * pulse.progress;
-        const alpha = (1 - pulse.progress) * 0.85;
-        const pulseGrad = ctx.createRadialGradient(w * 0.5, midY, halfSpan * 0.7, w * 0.5, midY, Math.max(4, halfSpan));
-        pulseGrad.addColorStop(0, "rgba(0,0,0,0)");
-        pulseGrad.addColorStop(0.85, rgba(pulse.rgb, alpha * 0.55));
-        pulseGrad.addColorStop(1, "rgba(0,0,0,0)");
-        ctx.fillStyle = pulseGrad;
-        ctx.fillRect(0, midY - h * 0.35, w, h * 0.7);
-      }
-
-      ctx.restore();
-      requestAnimationFrame(drawFrame);
+      drawOverlay(w, h, t, smoothBass, smoothMid);
+      requestAnimationFrame(animate);
     }
 
-    requestAnimationFrame(drawFrame);
+    requestAnimationFrame(animate);
 
     // =========================================================================
     // UI Helpers
@@ -1294,7 +1393,7 @@
     }
 
     // =========================================================================
-    // Smooth Audio I/O (100ms averaged 16kHz capture + 80ms jitter-buffered playback)
+    // Smooth Audio I/O (100ms averaged capture + 80ms jitter-buffered playback)
     // =========================================================================
     function arrayBufferToBase64(buffer) {
       const bytes = new Uint8Array(buffer);
@@ -1323,7 +1422,6 @@
         speakerAnalyser.smoothingTimeConstant = 0.76;
         speakerAnalyser.connect(playCtx.destination);
         speakerFreqData = new Uint8Array(speakerAnalyser.frequencyBinCount);
-        speakerTimeData = new Uint8Array(speakerAnalyser.fftSize);
       }
       if (playCtx.state === "suspended") {
         void playCtx.resume();
@@ -1358,7 +1456,6 @@
       source.buffer = buffer;
       source.connect(speakerAnalyser);
 
-      // 80ms jitter buffer on stream start prevents WebSocket underrun stutters.
       const now = playCtx.currentTime;
       if (nextPlayTime < now + 0.005) {
         nextPlayTime = now + 0.08;
@@ -1377,7 +1474,6 @@
       };
     }
 
-    // Box-filter averaging downsampler to provider target rate (16kHz Gemini / 24kHz OpenAI), 100ms per packet.
     const WORKLET_CODE = `
       class Pcm16Downsampler extends AudioWorkletProcessor {
         constructor(options) {
@@ -1454,7 +1550,6 @@
       micAnalyser.fftSize = 256;
       micAnalyser.smoothingTimeConstant = 0.78;
       micFreqData = new Uint8Array(micAnalyser.frequencyBinCount);
-      micTimeData = new Uint8Array(micAnalyser.fftSize);
 
       const blob = new Blob([WORKLET_CODE], { type: "application/javascript" });
       const workletUrl = URL.createObjectURL(blob);
@@ -1482,7 +1577,6 @@
       }
       micAnalyser = null;
       micFreqData = null;
-      micTimeData = null;
       if (captureCtx) {
         void captureCtx.close();
         captureCtx = null;
@@ -1565,7 +1659,7 @@
         ...(requestId ? {} : { text: "Here is a snapshot of my current screen." }),
       }));
       flashPill(snapshotPill);
-      triggerPulse([52, 211, 153]);
+      triggerShockwave([0.22, 0.92, 0.68]);
     }
 
     // =========================================================================
@@ -1607,7 +1701,7 @@
       else void startVoice();
     });
 
-    waveViewport.addEventListener("click", () => {
+    orbViewport.addEventListener("click", () => {
       if (voiceActive) stopVoice();
       else void startVoice();
     });
@@ -1711,7 +1805,7 @@
           setVoiceMode("connecting", "CONNECTING");
         } else if (msg.status === "connected") {
           setVoiceMode("listening", "LISTENING");
-          triggerPulse([56, 189, 248]);
+          triggerShockwave([0.22, 0.74, 0.97]);
         } else {
           if (voiceActive) stopVoice();
         }
@@ -1731,7 +1825,7 @@
       if (msg.type === "interrupted") {
         stopPlayback();
         flashPill(interruptPill);
-        triggerPulse([251, 191, 36]);
+        triggerShockwave([0.99, 0.75, 0.18]);
         resetTranscriptTurn();
         return;
       }
@@ -1750,7 +1844,7 @@
         const prev = tasks.get(msg.task.id);
         tasks.set(msg.task.id, msg.task);
         if (!prev || (prev.status !== msg.task.status && msg.task.status === "running")) {
-          triggerPulse([167, 139, 250]);
+          triggerShockwave([0.65, 0.45, 0.99]);
         }
         renderTasks();
         return;

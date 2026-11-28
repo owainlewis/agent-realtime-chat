@@ -31,16 +31,18 @@ export interface LiveBridgeConfig {
 }
 
 function toGeminiSchema(param: ToolParamSchema): Schema {
-  const properties = param.properties
-    ? Object.fromEntries(Object.entries(param.properties).map(([k, v]) => [k, toGeminiSchema(v)]))
-    : undefined;
-  return {
+  const schema: Schema = {
     type: param.type === "object" ? Type.OBJECT : Type.STRING,
-    description: param.description,
-    enum: param.enum,
-    properties,
-    required: param.required,
   };
+  if (param.description !== undefined) schema.description = param.description;
+  if (param.enum !== undefined) schema.enum = param.enum;
+  if (param.required !== undefined) schema.required = param.required;
+  if (param.properties !== undefined) {
+    schema.properties = Object.fromEntries(
+      Object.entries(param.properties).map(([k, v]) => [k, toGeminiSchema(v)]),
+    );
+  }
+  return schema;
 }
 
 const GEMINI_TOOL_DECLARATIONS: FunctionDeclaration[] = VOICE_TOOL_SPECS.map((tool) => ({
@@ -55,6 +57,7 @@ export class GeminiLiveBridge implements VoiceBridge {
 
   private session: Session | null = null;
   private unsubscribeComplete: (() => void) | null = null;
+  private ready = false;
   private closed = false;
 
   constructor(
@@ -124,9 +127,7 @@ export class GeminiLiveBridge implements VoiceBridge {
       },
       callbacks: {
         onopen: () => {
-          if (!this.closed) {
-            this.callbacks.onStatus("connected");
-          }
+          // Wait for setupComplete before marking ready to stream audio frames.
         },
         onmessage: (message: LiveServerMessage) => {
           void this.handleServerMessage(message);
@@ -135,6 +136,7 @@ export class GeminiLiveBridge implements VoiceBridge {
           this.callbacks.onError(event.message || "Gemini Live WebSocket error");
         },
         onclose: (event) => {
+          this.ready = false;
           if (!this.closed) {
             this.callbacks.onStatus("disconnected");
             if (event.reason) {
@@ -147,7 +149,7 @@ export class GeminiLiveBridge implements VoiceBridge {
   }
 
   sendAudio(base64Pcm16k: string): void {
-    if (!this.session || this.closed) return;
+    if (!this.session || !this.ready || this.closed) return;
     this.session.sendRealtimeInput({
       audio: {
         data: base64Pcm16k,
@@ -157,7 +159,7 @@ export class GeminiLiveBridge implements VoiceBridge {
   }
 
   sendImageFrame(base64Jpeg: string, caption?: string): void {
-    if (!this.session || this.closed) return;
+    if (!this.session || !this.ready || this.closed) return;
     this.session.sendRealtimeInput({
       video: {
         data: base64Jpeg,
@@ -170,19 +172,19 @@ export class GeminiLiveBridge implements VoiceBridge {
   }
 
   sendText(text: string): void {
-    if (!this.session || this.closed) return;
+    if (!this.session || !this.ready || this.closed) return;
     const trimmed = text.trim();
     if (!trimmed) return;
     this.callbacks.onTranscript("user", trimmed);
-    this.session.sendClientContent({
-      turns: [{ role: "user", parts: [{ text: trimmed }] }],
-      turnComplete: true,
-    });
+    // Use sendRealtimeInput({ text }) instead of sendClientContent so Gemini native-audio
+    // sessions never fail with CONTENT_TYPE_AUDIO when interleaving text and live audio.
+    this.session.sendRealtimeInput({ text: trimmed });
   }
 
   close(): void {
     if (this.closed) return;
     this.closed = true;
+    this.ready = false;
     this.unsubscribeComplete?.();
     this.unsubscribeComplete = null;
     if (this.session) {
@@ -197,6 +199,11 @@ export class GeminiLiveBridge implements VoiceBridge {
   }
 
   private async handleServerMessage(message: LiveServerMessage): Promise<void> {
+    if (message.setupComplete && !this.ready && !this.closed) {
+      this.ready = true;
+      this.callbacks.onStatus("connected");
+    }
+
     const serverContent = message.serverContent;
     if (serverContent) {
       if (serverContent.interrupted) {
@@ -259,10 +266,10 @@ export class GeminiLiveBridge implements VoiceBridge {
   }
 
   private handleTaskCompleted(task: TaskRecord): void {
-    if (!this.session || this.closed) return;
-    this.session.sendClientContent({
-      turns: [{ role: "user", parts: [{ text: formatTaskCompletionMessage(task) }] }],
-      turnComplete: true,
+    if (!this.session || !this.ready || this.closed) return;
+    // Send completion update via realtime input text (never sendClientContent during live audio).
+    this.session.sendRealtimeInput({
+      text: formatTaskCompletionMessage(task),
     });
   }
 }
