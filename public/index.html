@@ -6,27 +6,33 @@
   <title>agent-realtime-chat</title>
   <style>
     :root {
-      --bg: #0b0d12;
-      --panel: #121620;
-      --panel-2: #181e2c;
-      --border: #252e42;
-      --text: #eef2ff;
-      --muted: #8b97b3;
-      --accent: #38bdf8;
-      --green: #34d399;
+      --bg: #05070c;
+      --panel: rgba(14, 19, 30, 0.72);
+      --panel-solid: #0d121d;
+      --panel-2: rgba(24, 32, 48, 0.72);
+      --border: rgba(148, 163, 184, 0.14);
+      --border-bright: rgba(56, 189, 248, 0.35);
+      --text: #f1f5f9;
+      --muted: #8b9bb4;
+      --cyan: #38bdf8;
+      --emerald: #34d399;
       --amber: #fbbf24;
       --red: #f87171;
-      --purple: #a78bfa;
+      --violet: #a78bfa;
     }
 
     * { box-sizing: border-box; }
 
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", sans-serif;
-      background: var(--bg);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "SF Pro Display", "Segoe UI", sans-serif;
+      background:
+        radial-gradient(circle at 32% 45%, rgba(14, 165, 233, 0.12), transparent 46%),
+        radial-gradient(circle at 75% 20%, rgba(139, 92, 246, 0.09), transparent 40%),
+        var(--bg);
       color: var(--text);
       height: 100vh;
+      overflow: hidden;
       display: flex;
       flex-direction: column;
     }
@@ -35,11 +41,13 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 14px 20px;
+      padding: 12px 20px;
       border-bottom: 1px solid var(--border);
-      background: var(--panel);
-      gap: 16px;
+      background: rgba(8, 11, 18, 0.78);
+      backdrop-filter: blur(16px);
+      gap: 14px;
       flex-wrap: wrap;
+      z-index: 10;
     }
 
     .brand {
@@ -47,34 +55,35 @@
       align-items: center;
       gap: 10px;
       font-weight: 600;
-      font-size: 15px;
-      letter-spacing: -0.01em;
+      font-size: 14px;
+      letter-spacing: 0.02em;
     }
 
     .dot {
-      width: 9px;
-      height: 9px;
+      width: 8px;
+      height: 8px;
       border-radius: 50%;
       background: var(--muted);
+      transition: background 0.2s ease, box-shadow 0.2s ease;
     }
 
-    .dot.connected { background: var(--green); box-shadow: 0 0 10px var(--green); }
-    .dot.connecting { background: var(--amber); }
+    .dot.connected { background: var(--emerald); box-shadow: 0 0 12px var(--emerald); }
+    .dot.connecting { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
 
     .meta {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       flex-wrap: wrap;
     }
 
     .chip {
-      padding: 4px 8px;
-      border-radius: 6px;
-      background: var(--panel-2);
+      padding: 4px 9px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
     }
 
@@ -82,314 +91,470 @@
       display: flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 9px;
-      border-radius: 6px;
-      background: var(--panel-2);
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
       cursor: pointer;
       color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
+      font-size: 12px;
     }
 
     main {
       flex: 1;
       display: grid;
-      grid-template-columns: 1.05fr 1fr;
+      grid-template-columns: 1.2fr 0.85fr;
       min-height: 0;
+      position: relative;
     }
 
+    /* Vertical / Instagram Reels friendly layout */
     @media (max-width: 900px) {
-      main { grid-template-columns: 1fr; }
+      body { overflow-y: auto; height: auto; min-height: 100vh; }
+      main {
+        grid-template-columns: 1fr;
+        grid-template-rows: minmax(420px, 56vh) minmax(320px, auto);
+      }
+      .stage { border-right: none; border-bottom: 1px solid var(--border); }
     }
 
-    section {
+    /* Left: Futuristic Orb Stage */
+    .stage {
+      position: relative;
       display: flex;
       flex-direction: column;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 24px 22px;
       min-height: 0;
-      padding: 20px;
+      overflow: hidden;
     }
 
-    section:first-child {
-      border-right: 1px solid var(--border);
-    }
-
-    .section-title {
-      font-size: 12px;
-      text-transform: uppercase;
-      letter-spacing: 0.08em;
-      color: var(--muted);
-      margin: 0 0 14px 0;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 8px;
-    }
-
-    .voice-hero {
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 18px 20px;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 14px;
-      margin-bottom: 12px;
-      flex-wrap: wrap;
-    }
-
-    .voice-status-wrap {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-    }
-
-    .orb {
-      width: 48px;
-      height: 48px;
-      border-radius: 50%;
-      background: radial-gradient(circle at 30% 30%, #38bdf8, #1d4ed8);
-      opacity: 0.35;
-      transition: transform 0.15s ease, opacity 0.2s ease, box-shadow 0.2s ease;
-      flex-shrink: 0;
-    }
-
-    .orb.listening {
-      opacity: 1;
-      box-shadow: 0 0 24px rgba(56, 189, 248, 0.55);
-      animation: pulse 1.8s infinite ease-in-out;
-    }
-
-    .orb.speaking {
-      opacity: 1;
-      background: radial-gradient(circle at 30% 30%, #34d399, #059669);
-      box-shadow: 0 0 28px rgba(52, 211, 153, 0.6);
-      transform: scale(1.08);
-    }
-
-    @keyframes pulse {
-      0%, 100% { transform: scale(1); }
-      50% { transform: scale(1.07); }
-    }
-
-    .voice-label {
-      font-size: 15px;
-      font-weight: 600;
-      margin-bottom: 3px;
-    }
-
-    .voice-sub {
-      font-size: 12px;
-      color: var(--muted);
-    }
-
-    .controls {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .screen-bar {
+    .stage-top {
+      width: 100%;
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 14px;
-      margin-bottom: 12px;
-      font-size: 12px;
+      z-index: 3;
+    }
+
+    .hud-state {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 11px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
       color: var(--muted);
     }
 
-    .screen-status {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-    }
-
-    .screen-dot {
-      width: 7px;
-      height: 7px;
-      border-radius: 50%;
-      background: var(--muted);
-    }
-
-    .screen-dot.active {
-      background: var(--green);
-      box-shadow: 0 0 8px var(--green);
-    }
-
-    select, input[type="text"], button {
-      font: inherit;
+    .hud-state strong {
       color: var(--text);
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--panel-2);
-    }
-
-    select, input[type="text"] {
-      padding: 8px 10px;
-      font-size: 13px;
-    }
-
-    button {
-      padding: 9px 14px;
-      font-size: 13px;
       font-weight: 600;
-      cursor: pointer;
-      transition: background 0.15s ease, border-color 0.15s ease;
     }
 
-    button:disabled {
-      opacity: 0.45;
-      cursor: not-allowed;
+    .pills {
+      display: flex;
+      gap: 6px;
+      align-items: center;
     }
-
-    button.primary {
-      background: var(--accent);
-      color: #06131f;
-      border-color: var(--accent);
-    }
-
-    button.approve {
-      background: rgba(52, 211, 153, 0.18);
-      color: var(--green);
-      border-color: rgba(52, 211, 153, 0.45);
-    }
-
-    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
-
-    button.danger {
-      background: rgba(248, 113, 113, 0.15);
-      color: var(--red);
-      border-color: rgba(248, 113, 113, 0.4);
-    }
-
-    button.small {
-      padding: 5px 10px;
-      font-size: 12px;
-    }
-
-    .banner {
-      display: none;
-      padding: 10px 12px;
-      border-radius: 8px;
-      margin-bottom: 12px;
-      font-size: 13px;
-      background: rgba(248, 113, 113, 0.14);
-      border: 1px solid rgba(248, 113, 113, 0.4);
-      color: #fecaca;
-    }
-
-    .banner.visible { display: block; }
 
     .pill {
       display: inline-block;
-      padding: 2px 8px;
+      padding: 3px 10px;
       border-radius: 999px;
       font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
       opacity: 0;
-      transition: opacity 0.2s ease;
+      transform: translateY(-2px);
+      transition: opacity 0.2s ease, transform 0.2s ease;
     }
 
     .pill.interrupt {
       background: rgba(251, 191, 36, 0.16);
       color: var(--amber);
-      border: 1px solid rgba(251, 191, 36, 0.4);
+      border: 1px solid rgba(251, 191, 36, 0.45);
     }
 
     .pill.snapshot {
       background: rgba(52, 211, 153, 0.16);
-      color: var(--green);
-      border: 1px solid rgba(52, 211, 153, 0.4);
+      color: var(--emerald);
+      border: 1px solid rgba(52, 211, 153, 0.45);
     }
 
-    .pill.flash { opacity: 1; }
+    .pill.flash { opacity: 1; transform: translateY(0); }
+
+    .banner {
+      display: none;
+      width: 100%;
+      max-width: 560px;
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 13px;
+      background: rgba(248, 113, 113, 0.14);
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      color: #fecaca;
+      z-index: 4;
+      backdrop-filter: blur(12px);
+    }
+
+    .banner.visible { display: block; }
+
+    .orb-viewport {
+      position: relative;
+      flex: 1;
+      width: 100%;
+      min-height: 280px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+    }
+
+    #orbCanvas {
+      width: 100%;
+      height: 100%;
+      max-width: 560px;
+      max-height: 520px;
+      display: block;
+    }
+
+    .live-caption {
+      width: 100%;
+      max-width: 600px;
+      min-height: 52px;
+      text-align: center;
+      padding: 8px 16px;
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+    }
+
+    .caption-role {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--cyan);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      opacity: 0.85;
+    }
+
+    .caption-role.assistant { color: var(--emerald); }
+
+    .caption-text {
+      font-size: 16px;
+      line-height: 1.45;
+      color: #f8fafc;
+      font-weight: 450;
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.7);
+      max-height: 3.1em;
+      overflow: hidden;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+    }
+
+    .caption-placeholder {
+      font-size: 14px;
+      color: var(--muted);
+    }
+
+    /* Floating glass dock */
+    .dock {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      padding: 10px 12px;
+      border-radius: 999px;
+      background: rgba(15, 21, 34, 0.82);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(18px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+      z-index: 4;
+      flex-wrap: wrap;
+    }
+
+    select, input[type="text"], button {
+      font: inherit;
+      color: var(--text);
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.05);
+    }
+
+    select {
+      padding: 8px 12px;
+      font-size: 12px;
+      cursor: pointer;
+    }
+
+    input[type="text"] {
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-size: 13px;
+    }
+
+    button {
+      padding: 8px 15px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform 0.12s ease, background 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.38; cursor: not-allowed; }
+
+    button.primary {
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      color: #ffffff;
+      border-color: rgba(56, 189, 248, 0.6);
+      box-shadow: 0 0 20px rgba(56, 189, 248, 0.3);
+      padding: 9px 18px;
+    }
+
+    button.primary:hover:not(:disabled) { filter: brightness(1.1); }
+
+    button.danger {
+      background: rgba(248, 113, 113, 0.16);
+      color: #fca5a5;
+      border-color: rgba(248, 113, 113, 0.45);
+    }
+
+    button.approve {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--emerald);
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+
+    button.ghost-active {
+      background: rgba(52, 211, 153, 0.15);
+      border-color: rgba(52, 211, 153, 0.45);
+      color: var(--emerald);
+    }
+
+    button.small {
+      padding: 5px 11px;
+      font-size: 11px;
+    }
+
+    /* Slide-up Transcript Drawer */
+    .transcript-drawer {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 78px;
+      max-height: 46%;
+      background: rgba(10, 14, 24, 0.92);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      backdrop-filter: blur(22px);
+      display: none;
+      flex-direction: column;
+      padding: 14px;
+      gap: 10px;
+      z-index: 6;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.65);
+    }
+
+    .transcript-drawer.open { display: flex; }
+
+    .drawer-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--muted);
+    }
 
     .transcript {
       flex: 1;
       overflow-y: auto;
-      background: var(--panel);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
-      min-height: 0;
+      gap: 8px;
+      min-height: 120px;
+      padding-right: 4px;
     }
 
     .msg {
-      padding: 10px 12px;
-      border-radius: 10px;
-      font-size: 14px;
+      padding: 9px 12px;
+      border-radius: 11px;
+      font-size: 13px;
       line-height: 1.45;
-      max-width: 90%;
+      max-width: 88%;
       white-space: pre-wrap;
     }
 
     .msg.user {
       align-self: flex-end;
-      background: rgba(56, 189, 248, 0.15);
-      border: 1px solid rgba(56, 189, 248, 0.35);
+      background: rgba(56, 189, 248, 0.14);
+      border: 1px solid rgba(56, 189, 248, 0.32);
     }
 
     .msg.assistant {
       align-self: flex-start;
-      background: var(--panel-2);
+      background: rgba(255, 255, 255, 0.05);
       border: 1px solid var(--border);
     }
 
     .msg-role {
-      font-size: 11px;
+      font-size: 10px;
       color: var(--muted);
-      margin-bottom: 4px;
+      margin-bottom: 3px;
       text-transform: uppercase;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
     }
 
     .composer {
       display: flex;
       gap: 8px;
-      margin-top: 12px;
     }
 
     .composer input { flex: 1; }
 
+    /* Right: Floating Glass Agent Tasks Window */
+    .tasks-pane {
+      padding: 18px 20px 18px 8px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    @media (max-width: 900px) {
+      .tasks-pane { padding: 14px; }
+    }
+
+    .tasks-window {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      backdrop-filter: blur(20px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      overflow: hidden;
+    }
+
+    .window-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.02);
+    }
+
+    .window-title {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      color: #cbd5e1;
+    }
+
+    .traffic {
+      display: flex;
+      gap: 6px;
+    }
+
+    .traffic span {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: rgba(148, 163, 184, 0.25);
+    }
+
+    .task-count {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
     .tasks {
       flex: 1;
       overflow-y: auto;
+      padding: 14px;
       display: flex;
       flex-direction: column;
-      gap: 12px;
+      gap: 11px;
       min-height: 0;
     }
 
     .empty {
-      border: 1px dashed var(--border);
-      border-radius: 12px;
-      padding: 28px;
+      margin: auto;
+      max-width: 320px;
       text-align: center;
       color: var(--muted);
       font-size: 13px;
       line-height: 1.6;
+      padding: 24px 12px;
+    }
+
+    .empty code {
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.1);
+      padding: 2px 6px;
+      border-radius: 5px;
+      font-size: 12px;
     }
 
     .task-card {
-      background: var(--panel);
+      background: rgba(17, 23, 38, 0.85);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 14px;
+      border-radius: 13px;
+      padding: 13px 14px;
       display: flex;
       flex-direction: column;
       gap: 8px;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .task-card.running {
+      border-color: rgba(56, 189, 248, 0.45);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.08);
+    }
+
+    .task-card.running::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -40%;
+      width: 40%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--cyan), var(--emerald), transparent);
+      animation: scan 1.6s linear infinite;
+    }
+
+    @keyframes scan {
+      0% { left: -40%; }
+      100% { left: 100%; }
     }
 
     .task-card.pending_approval {
-      border-color: rgba(251, 191, 36, 0.5);
+      border-color: rgba(251, 191, 36, 0.55);
+      box-shadow: 0 0 20px rgba(251, 191, 36, 0.08);
+    }
+
+    .task-card.completed {
+      border-color: rgba(52, 211, 153, 0.3);
     }
 
     .task-head {
@@ -402,81 +567,101 @@
     .task-badges {
       display: flex;
       align-items: center;
-      gap: 8px;
-      font-size: 12px;
+      gap: 7px;
+      font-size: 11px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
     .badge {
       padding: 2px 7px;
       border-radius: 6px;
-      font-weight: 600;
+      font-weight: 700;
       text-transform: uppercase;
-      font-size: 11px;
+      font-size: 10px;
+      letter-spacing: 0.04em;
     }
 
-    .badge.claude { background: rgba(167, 139, 250, 0.18); color: var(--purple); }
-    .badge.codex { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
+    .badge.claude { background: rgba(167, 139, 250, 0.18); color: var(--violet); }
+    .badge.codex { background: rgba(56, 189, 248, 0.18); color: var(--cyan); }
     .badge.pi { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
-    .badge.mock { background: rgba(139, 151, 179, 0.18); color: var(--muted); }
+    .badge.mock { background: rgba(148, 163, 184, 0.18); color: var(--muted); }
 
     .status {
-      font-size: 11px;
-      padding: 2px 7px;
+      font-size: 10px;
+      padding: 2px 8px;
       border-radius: 999px;
       font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
     }
 
     .status.pending_approval { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
-    .status.running { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
-    .status.completed { background: rgba(52, 211, 153, 0.18); color: var(--green); }
+    .status.running { background: rgba(56, 189, 248, 0.18); color: var(--cyan); }
+    .status.completed { background: rgba(52, 211, 153, 0.18); color: var(--emerald); }
     .status.failed { background: rgba(248, 113, 113, 0.18); color: var(--red); }
-    .status.cancelled { background: rgba(139, 151, 179, 0.18); color: var(--muted); }
+    .status.cancelled { background: rgba(148, 163, 184, 0.18); color: var(--muted); }
 
     .task-prompt {
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 500;
+      line-height: 1.4;
+      color: #f8fafc;
     }
 
     .task-cwd {
       font-size: 11px;
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
     }
 
     .task-summary {
-      font-size: 13px;
+      font-size: 12px;
+      line-height: 1.45;
       color: #cbd5e1;
-      background: var(--panel-2);
-      border-radius: 8px;
-      padding: 10px;
+      background: rgba(5, 8, 15, 0.55);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-radius: 9px;
+      padding: 9px 10px;
       white-space: pre-wrap;
     }
 
     details {
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
     }
+
+    summary { cursor: pointer; }
 
     pre {
       margin: 8px 0 0 0;
       padding: 10px;
       border-radius: 8px;
-      background: #07090d;
+      background: #04060a;
       color: #cbd5e1;
       overflow-x: auto;
-      max-height: 200px;
+      max-height: 180px;
       font-size: 11px;
       line-height: 1.4;
     }
 
     .manual-bar {
       display: flex;
-      gap: 8px;
-      margin-top: 12px;
+      gap: 6px;
+      padding: 11px 12px;
+      border-top: 1px solid var(--border);
+      background: rgba(7, 10, 17, 0.65);
     }
 
-    .manual-bar input { flex: 1; }
+    .manual-bar select {
+      border-radius: 9px;
+      padding: 7px 8px;
+    }
+
+    .manual-bar input { flex: 1; min-width: 0; }
+    .manual-bar button { border-radius: 9px; padding: 8px 13px; }
   </style>
 </head>
 <body>
@@ -496,88 +681,90 @@
   </header>
 
   <main>
-    <section>
-      <div class="section-title">
-        <span>Two-Way Voice (Gemini Live)</span>
-        <div>
-          <span id="snapshotPill" class="pill snapshot">Screen sent</span>
+    <section class="stage">
+      <div class="stage-top">
+        <div class="hud-state">
+          <span>VOICE LINK //</span>
+          <strong id="voiceLabel">IDLE</strong>
+        </div>
+        <div class="pills">
+          <span id="snapshotPill" class="pill snapshot">Screen Sent</span>
           <span id="interruptPill" class="pill interrupt">Interrupted</span>
         </div>
       </div>
 
       <div id="errorBanner" class="banner"></div>
 
-      <div class="voice-hero">
-        <div class="voice-status-wrap">
-          <div id="orb" class="orb"></div>
-          <div>
-            <div id="voiceLabel" class="voice-label">Voice idle</div>
-            <div id="voiceSub" class="voice-sub">Click Start voice to talk and interrupt naturally.</div>
+      <div id="orbViewport" class="orb-viewport" title="Click orb to toggle voice">
+        <canvas id="orbCanvas"></canvas>
+      </div>
+
+      <div class="live-caption">
+        <div id="captionRole" class="caption-role"></div>
+        <div id="captionText" class="caption-placeholder">
+          Click the orb or Start voice to begin a two-way conversation.
+        </div>
+      </div>
+
+      <div id="transcriptDrawer" class="transcript-drawer">
+        <div class="drawer-head">
+          <span>Conversation Transcript</span>
+          <button id="closeTranscriptBtn" class="small">Close</button>
+        </div>
+        <div id="transcript" class="transcript"></div>
+        <form id="textForm" class="composer">
+          <input id="textInput" type="text" placeholder="Type a message into the live voice session..." autocomplete="off" />
+          <button type="submit">Send</button>
+        </form>
+      </div>
+
+      <div class="dock">
+        <button id="toggleVoiceBtn" class="primary">Start voice</button>
+        <select id="voiceSelect" title="Voice">
+          <option value="Puck">Puck</option>
+          <option value="Charon">Charon</option>
+          <option value="Kore">Kore</option>
+          <option value="Fenrir">Fenrir</option>
+          <option value="Aoede">Aoede</option>
+        </select>
+        <button id="linkScreenBtn">Link screen</button>
+        <button id="sendFrameBtn" disabled>Snapshot</button>
+        <button id="transcriptBtn">Transcript</button>
+      </div>
+    </section>
+
+    <aside class="tasks-pane">
+      <div class="tasks-window">
+        <div class="window-bar">
+          <div class="window-title">
+            <div class="traffic"><span></span><span></span><span></span></div>
+            <span>Coding Agents</span>
+          </div>
+          <span id="taskCount" class="task-count">0 active</span>
+        </div>
+
+        <div id="tasks" class="tasks">
+          <div class="empty">
+            No tasks dispatched yet.<br /><br />
+            Drop context in <code>context/</code> and skills in <code>skills/</code>, then talk to dispatch Claude Code, Codex, or Pi in parallel.
           </div>
         </div>
-        <div class="controls">
-          <select id="voiceSelect" title="Voice">
-            <option value="Puck">Puck</option>
-            <option value="Charon">Charon</option>
-            <option value="Kore">Kore</option>
-            <option value="Fenrir">Fenrir</option>
-            <option value="Aoede">Aoede</option>
+
+        <form id="manualForm" class="manual-bar">
+          <select id="manualAgent">
+            <option value="claude">Claude</option>
+            <option value="codex">Codex</option>
+            <option value="pi">Pi</option>
+            <option value="mock">Mock</option>
           </select>
-          <button id="toggleVoiceBtn" class="primary">Start voice</button>
-        </div>
+          <select id="manualRepo">
+            <option value="">workspace</option>
+          </select>
+          <input id="manualPrompt" type="text" placeholder="Manual dispatch..." autocomplete="off" />
+          <button type="submit">Run</button>
+        </form>
       </div>
-
-      <div class="screen-bar">
-        <div class="screen-status">
-          <span id="screenDot" class="screen-dot"></span>
-          <span id="screenLabel">Screen not linked (on-demand snapshots only, zero idle video tokens)</span>
-        </div>
-        <div class="controls">
-          <button id="linkScreenBtn" class="small">Link screen</button>
-          <button id="sendFrameBtn" class="small" disabled>Send snapshot</button>
-        </div>
-      </div>
-
-      <div id="transcript" class="transcript">
-        <div class="empty">
-          Speak normally once connected.<br />
-          Add context files in <code>context/</code> and skills in <code>skills/</code>, then ask Claude or Codex to run tasks.
-        </div>
-      </div>
-
-      <form id="textForm" class="composer">
-        <input id="textInput" type="text" placeholder="Optional: type a message into the live voice session..." autocomplete="off" />
-        <button type="submit">Send</button>
-      </form>
-    </section>
-
-    <section>
-      <div class="section-title">
-        <span>Dispatched Coding Agents</span>
-        <span id="taskCount">0 tasks</span>
-      </div>
-
-      <div id="tasks" class="tasks">
-        <div class="empty">
-          No tasks dispatched yet.<br />
-          Background Claude Code, Codex, and Pi runs appear here live while you keep talking.
-        </div>
-      </div>
-
-      <form id="manualForm" class="manual-bar">
-        <select id="manualAgent">
-          <option value="claude">Claude Code</option>
-          <option value="codex">Codex</option>
-          <option value="pi">Pi</option>
-          <option value="mock">Mock</option>
-        </select>
-        <select id="manualRepo">
-          <option value="">default workspace</option>
-        </select>
-        <input id="manualPrompt" type="text" placeholder="Quick test dispatch without mic..." autocomplete="off" />
-        <button type="submit">Run</button>
-      </form>
-    </section>
+    </aside>
   </main>
 
   <script>
@@ -585,14 +772,19 @@
     const modelChip = document.getElementById("modelChip");
     const contextChip = document.getElementById("contextChip");
     const approvalToggle = document.getElementById("approvalToggle");
-    const orb = document.getElementById("orb");
     const voiceLabel = document.getElementById("voiceLabel");
-    const voiceSub = document.getElementById("voiceSub");
     const voiceSelect = document.getElementById("voiceSelect");
     const toggleVoiceBtn = document.getElementById("toggleVoiceBtn");
+    const orbViewport = document.getElementById("orbViewport");
+    const orbCanvas = document.getElementById("orbCanvas");
+    const captionRole = document.getElementById("captionRole");
+    const captionText = document.getElementById("captionText");
     const interruptPill = document.getElementById("interruptPill");
     const snapshotPill = document.getElementById("snapshotPill");
     const errorBanner = document.getElementById("errorBanner");
+    const transcriptDrawer = document.getElementById("transcriptDrawer");
+    const transcriptBtn = document.getElementById("transcriptBtn");
+    const closeTranscriptBtn = document.getElementById("closeTranscriptBtn");
     const transcriptEl = document.getElementById("transcript");
     const textForm = document.getElementById("textForm");
     const textInput = document.getElementById("textInput");
@@ -604,14 +796,18 @@
     const manualPrompt = document.getElementById("manualPrompt");
     const linkScreenBtn = document.getElementById("linkScreenBtn");
     const sendFrameBtn = document.getElementById("sendFrameBtn");
-    const screenDot = document.getElementById("screenDot");
-    const screenLabel = document.getElementById("screenLabel");
 
     const tasks = new Map();
     let voiceActive = false;
+    let voiceMode = "idle"; // idle | connecting | listening | speaking
     let micStream = null;
     let captureCtx = null;
+    let micAnalyser = null;
+    let micFreqData = null;
+
     let playCtx = null;
+    let speakerAnalyser = null;
+    let speakerFreqData = null;
     let nextPlayTime = 0;
     const activeSources = new Set();
 
@@ -621,10 +817,274 @@
 
     let lastMsgRole = null;
     let lastMsgBodyEl = null;
+    let currentCaptionBuffer = "";
+
+    // Visual shockwaves triggered on interruption or task dispatch
+    const shockwaves = [];
 
     const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
     const ws = new WebSocket(`${wsProtocol}//${location.host}/ws`);
 
+    // =========================================================================
+    // Futuristic 3D Particle + Liquid Plasma Voice Orb (60fps, Audio-Reactive)
+    // =========================================================================
+    const ctx = orbCanvas.getContext("2d");
+    const PARTICLE_COUNT = 180;
+    const particles = [];
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      // Fibonacci sphere distribution
+      const phi = Math.acos(1 - (2 * (i + 0.5)) / PARTICLE_COUNT);
+      const theta = Math.PI * (1 + Math.sqrt(5)) * i;
+      particles.push({
+        phi,
+        theta,
+        seed: Math.random() * Math.PI * 2,
+        size: 0.9 + Math.random() * 1.6,
+      });
+    }
+
+    let smoothEnergy = 0;
+    let smoothMic = 0;
+    let smoothSpk = 0;
+    let runningTaskCount = 0;
+
+    function resizeCanvas() {
+      const rect = orbCanvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(240, Math.round(rect.width * dpr));
+      const h = Math.max(240, Math.round(rect.height * dpr));
+      if (orbCanvas.width !== w || orbCanvas.height !== h) {
+        orbCanvas.width = w;
+        orbCanvas.height = h;
+      }
+    }
+
+    function sampleAnalyser(analyser, buf) {
+      if (!analyser || !buf) return { level: 0, bins: null };
+      analyser.getByteFrequencyData(buf);
+      let sum = 0;
+      const usable = Math.min(48, buf.length);
+      for (let i = 0; i < usable; i++) {
+        sum += buf[i];
+      }
+      return { level: sum / (usable * 255), bins: buf };
+    }
+
+    function spawnShockwave(color) {
+      shockwaves.push({ progress: 0, color });
+    }
+
+    function drawOrb(nowMs) {
+      resizeCanvas();
+      const t = nowMs * 0.001;
+      const w = orbCanvas.width;
+      const h = orbCanvas.height;
+      const cx = w / 2;
+      const cy = h / 2;
+      const baseR = Math.min(w, h) * 0.255;
+
+      ctx.clearRect(0, 0, w, h);
+
+      const micSample = voiceActive ? sampleAnalyser(micAnalyser, micFreqData) : { level: 0, bins: null };
+      const spkSample = activeSources.size > 0 ? sampleAnalyser(speakerAnalyser, speakerFreqData) : { level: 0, bins: null };
+
+      smoothMic += (micSample.level - smoothMic) * 0.22;
+      smoothSpk += (spkSample.level - smoothSpk) * 0.25;
+
+      const isSpeaking = voiceMode === "speaking" || smoothSpk > 0.04;
+      const targetEnergy = isSpeaking
+        ? Math.min(1, smoothSpk * 2.4 + 0.12)
+        : voiceActive
+          ? Math.min(1, smoothMic * 2.6 + 0.06)
+          : 0.03;
+
+      smoothEnergy += (targetEnergy - smoothEnergy) * 0.16;
+
+      // Palette shifts smoothly between Idle (deep sapphire), Listening (electric cyan/indigo),
+      // Speaking (emerald/cyan plasma), and Agents Running (subtle violet accent)
+      const primaryRgb = isSpeaking
+        ? [52, 211, 153]
+        : voiceActive
+          ? [56, 189, 248]
+          : [99, 102, 241];
+
+      const secondaryRgb = isSpeaking
+        ? [56, 189, 248]
+        : runningTaskCount > 0
+          ? [167, 139, 250]
+          : [99, 102, 241];
+
+      const rgba = (rgb, a) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`;
+
+      // 1. Ambient outer bloom
+      const bloomR = baseR * (1.85 + smoothEnergy * 0.55);
+      const bloom = ctx.createRadialGradient(cx, cy, baseR * 0.15, cx, cy, bloomR);
+      bloom.addColorStop(0, rgba(primaryRgb, 0.26 + smoothEnergy * 0.22));
+      bloom.addColorStop(0.5, rgba(secondaryRgb, 0.09 + smoothEnergy * 0.08));
+      bloom.addColorStop(1, "rgba(5, 7, 12, 0)");
+      ctx.fillStyle = bloom;
+      ctx.beginPath();
+      ctx.arc(cx, cy, bloomR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 2. Subtle HUD telemetry arcs
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.lineWidth = Math.max(1, w * 0.0022);
+
+      // Outer dashed ring (rotates faster when agents are running)
+      const hudR1 = baseR * (1.42 + smoothEnergy * 0.08);
+      ctx.save();
+      ctx.rotate(t * (runningTaskCount > 0 ? 0.55 : 0.14));
+      ctx.strokeStyle = rgba(secondaryRgb, runningTaskCount > 0 ? 0.38 : 0.15);
+      ctx.setLineDash([baseR * 0.18, baseR * 0.14, baseR * 0.05, baseR * 0.12]);
+      ctx.beginPath();
+      ctx.arc(0, 0, hudR1, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Inner counter-rotating arc
+      const hudR2 = baseR * (1.24 + smoothEnergy * 0.05);
+      ctx.save();
+      ctx.rotate(-t * 0.22);
+      ctx.strokeStyle = rgba(primaryRgb, 0.22 + smoothEnergy * 0.2);
+      ctx.setLineDash([baseR * 0.45, baseR * 0.55]);
+      ctx.beginPath();
+      ctx.arc(0, 0, hudR2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+      ctx.restore();
+
+      // 3. Radial audio frequency halo (64 bars)
+      const activeBins = isSpeaking ? spkSample.bins : micSample.bins;
+      const barCount = 64;
+      ctx.save();
+      ctx.translate(cx, cy);
+      for (let i = 0; i < barCount; i++) {
+        const angle = (i / barCount) * Math.PI * 2 + t * 0.12;
+        const binIdx = Math.floor((i % 32) * 1.2);
+        const binVal = activeBins ? activeBins[binIdx] / 255 : 0;
+        const idleWave = (Math.sin(t * 2.4 + i * 0.45) * 0.5 + 0.5) * (voiceActive ? 0.08 : 0.03);
+        const amp = Math.max(idleWave, binVal * 0.85);
+        const rInner = baseR * (1.07 + smoothEnergy * 0.06);
+        const rOuter = rInner + baseR * (0.04 + amp * 0.34);
+
+        ctx.strokeStyle = rgba(i % 2 === 0 ? primaryRgb : secondaryRgb, 0.22 + amp * 0.72);
+        ctx.lineWidth = Math.max(1.5, w * 0.0032);
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(angle) * rInner, Math.sin(angle) * rInner);
+        ctx.lineTo(Math.cos(angle) * rOuter, Math.sin(angle) * rOuter);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // 4. Layered liquid plasma ribbons (3 intersecting harmonic blobs)
+      ctx.save();
+      ctx.globalCompositeOperation = "lighter";
+      const layers = [
+        { freq: 3, speed: 1.6, amp: 0.11, scale: 0.96, color: primaryRgb, alpha: 0.32 },
+        { freq: 5, speed: -2.1, amp: 0.09, scale: 0.88, color: secondaryRgb, alpha: 0.28 },
+        { freq: 4, speed: 2.7, amp: 0.07, scale: 0.76, color: [224, 242, 254], alpha: 0.22 },
+      ];
+
+      for (const layer of layers) {
+        const steps = 96;
+        const rBase = baseR * layer.scale * (1 + smoothEnergy * 0.16);
+        const distort = baseR * layer.amp * (0.35 + smoothEnergy * 1.9);
+
+        ctx.beginPath();
+        for (let i = 0; i <= steps; i++) {
+          const a = (i / steps) * Math.PI * 2;
+          const wave =
+            Math.sin(a * layer.freq + t * layer.speed) * 0.6 +
+            Math.cos(a * (layer.freq + 2) - t * layer.speed * 0.7) * 0.4;
+          const r = rBase + wave * distort;
+          const x = cx + Math.cos(a) * r;
+          const y = cy + Math.sin(a) * r;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.closePath();
+
+        const grad = ctx.createRadialGradient(
+          cx - baseR * 0.22,
+          cy - baseR * 0.22,
+          baseR * 0.08,
+          cx,
+          cy,
+          rBase + distort,
+        );
+        grad.addColorStop(0, rgba([255, 255, 255], layer.alpha + smoothEnergy * 0.25));
+        grad.addColorStop(0.55, rgba(layer.color, layer.alpha + smoothEnergy * 0.18));
+        grad.addColorStop(1, rgba(layer.color, 0.02));
+        ctx.fillStyle = grad;
+        ctx.fill();
+
+        ctx.strokeStyle = rgba(layer.color, 0.45 + smoothEnergy * 0.35);
+        ctx.lineWidth = Math.max(1, w * 0.0024);
+        ctx.stroke();
+      }
+
+      // 5. 3D orbiting particle lattice
+      const rotY = t * (0.45 + smoothEnergy * 1.3);
+      const rotX = Math.sin(t * 0.35) * 0.4;
+      const cosY = Math.cos(rotY);
+      const sinY = Math.sin(rotY);
+      const cosX = Math.cos(rotX);
+      const sinX = Math.sin(rotX);
+
+      for (const p of particles) {
+        const pulse = 1 + Math.sin(t * 3 + p.seed) * 0.05 + smoothEnergy * 0.26;
+        const r = baseR * 0.86 * pulse;
+        const x0 = r * Math.sin(p.phi) * Math.cos(p.theta);
+        const y0 = r * Math.cos(p.phi);
+        const z0 = r * Math.sin(p.phi) * Math.sin(p.theta);
+
+        // Rotate Y then X
+        const x1 = x0 * cosY - z0 * sinY;
+        const z1 = x0 * sinY + z0 * cosY;
+        const y2 = y0 * cosX - z1 * sinX;
+        const z2 = y0 * sinX + z1 * cosX;
+
+        const depth = (z2 + r * 1.5) / (r * 3);
+        const alpha = Math.max(0.08, Math.min(0.95, depth * (0.55 + smoothEnergy * 0.6)));
+        const px = cx + x1;
+        const py = cy + y2;
+        const pr = p.size * (0.65 + depth * 0.85) * (w / 700 + 0.5);
+
+        ctx.fillStyle = rgba(depth > 0.55 ? [240, 249, 255] : primaryRgb, alpha);
+        ctx.beginPath();
+        ctx.arc(px, py, pr, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 6. Shockwaves (barge-in interrupt / task dispatch pulse)
+      for (let i = shockwaves.length - 1; i >= 0; i--) {
+        const sw = shockwaves[i];
+        sw.progress += 0.032;
+        if (sw.progress >= 1) {
+          shockwaves.splice(i, 1);
+          continue;
+        }
+        const radius = baseR * (0.9 + sw.progress * 1.35);
+        const alpha = (1 - sw.progress) * 0.85;
+        ctx.strokeStyle = rgba(sw.color, alpha);
+        ctx.lineWidth = Math.max(2, (1 - sw.progress) * w * 0.008);
+        ctx.beginPath();
+        ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+      requestAnimationFrame(drawOrb);
+    }
+
+    requestAnimationFrame(drawOrb);
+
+    // =========================================================================
+    // UI Helpers
+    // =========================================================================
     function showError(message) {
       errorBanner.textContent = message;
       errorBanner.classList.add("visible");
@@ -637,22 +1097,26 @@
 
     function flashPill(el) {
       el.classList.add("flash");
-      setTimeout(() => el.classList.remove("flash"), 1200);
+      setTimeout(() => el.classList.remove("flash"), 1400);
+    }
+
+    function setVoiceMode(mode, labelText) {
+      voiceMode = mode;
+      voiceLabel.textContent = labelText;
     }
 
     function appendTranscript(role, text) {
       if (!text) return;
-      const empty = transcriptEl.querySelector(".empty");
-      if (empty) empty.remove();
 
       if (lastMsgRole === role && lastMsgBodyEl) {
         lastMsgBodyEl.textContent += text;
+        currentCaptionBuffer += text;
       } else {
         const wrapper = document.createElement("div");
         wrapper.className = `msg ${role}`;
         const label = document.createElement("div");
         label.className = "msg-role";
-        label.textContent = role === "user" ? "You" : "Assistant";
+        label.textContent = role === "user" ? "You" : "Jarvis";
         const body = document.createElement("div");
         body.textContent = text;
         wrapper.appendChild(label);
@@ -660,7 +1124,13 @@
         transcriptEl.appendChild(wrapper);
         lastMsgRole = role;
         lastMsgBodyEl = body;
+        currentCaptionBuffer = text;
       }
+
+      captionRole.textContent = role === "user" ? "YOU" : "ASSISTANT";
+      captionRole.className = `caption-role ${role}`;
+      captionText.className = "caption-text";
+      captionText.textContent = currentCaptionBuffer.trim();
       transcriptEl.scrollTop = transcriptEl.scrollHeight;
     }
 
@@ -671,10 +1141,12 @@
 
     function renderTasks() {
       const list = Array.from(tasks.values()).sort((a, b) => b.startedAt - a.startedAt);
-      taskCountEl.textContent = `${list.length} ${list.length === 1 ? "task" : "tasks"}`;
+      const active = list.filter((t) => t.status === "running" || t.status === "pending_approval").length;
+      runningTaskCount = list.filter((t) => t.status === "running").length;
+      taskCountEl.textContent = active > 0 ? `${active} active / ${list.length} total` : `${list.length} total`;
 
       if (list.length === 0) {
-        tasksEl.innerHTML = `<div class="empty">No tasks dispatched yet.<br />Background Claude Code, Codex, and Pi runs appear here live while you keep talking.</div>`;
+        tasksEl.innerHTML = `<div class="empty">No tasks dispatched yet.<br /><br />Drop context in <code>context/</code> and skills in <code>skills/</code>, then talk to dispatch Claude Code, Codex, or Pi in parallel.</div>`;
         return;
       }
 
@@ -697,7 +1169,8 @@
         head.appendChild(badges);
 
         const actions = document.createElement("div");
-        actions.className = "controls";
+        actions.style.display = "flex";
+        actions.style.gap = "6px";
 
         if (task.status === "pending_approval") {
           const approveBtn = document.createElement("button");
@@ -754,6 +1227,9 @@
       }
     }
 
+    // =========================================================================
+    // Audio I/O (16kHz box-filter capture + 24kHz gapless playback + analysers)
+    // =========================================================================
     function arrayBufferToBase64(buffer) {
       const bytes = new Uint8Array(buffer);
       let binary = "";
@@ -773,6 +1249,20 @@
       return new Int16Array(bytes.buffer);
     }
 
+    function ensurePlayContext() {
+      if (!playCtx) {
+        playCtx = new AudioContext({ sampleRate: 24000 });
+        speakerAnalyser = playCtx.createAnalyser();
+        speakerAnalyser.fftSize = 256;
+        speakerAnalyser.smoothingTimeConstant = 0.72;
+        speakerAnalyser.connect(playCtx.destination);
+        speakerFreqData = new Uint8Array(speakerAnalyser.frequencyBinCount);
+      }
+      if (playCtx.state === "suspended") {
+        void playCtx.resume();
+      }
+    }
+
     function stopPlayback() {
       for (const source of activeSources) {
         try { source.stop(); } catch {}
@@ -780,19 +1270,12 @@
       activeSources.clear();
       nextPlayTime = 0;
       if (voiceActive) {
-        orb.className = "orb listening";
-        voiceLabel.textContent = "Listening";
+        setVoiceMode("listening", "LISTENING");
       }
     }
 
     function playPcm24k(base64) {
-      if (!playCtx) {
-        playCtx = new AudioContext({ sampleRate: 24000 });
-      }
-      if (playCtx.state === "suspended") {
-        void playCtx.resume();
-      }
-
+      ensurePlayContext();
       const pcm = base64ToInt16Array(base64);
       const float32 = new Float32Array(pcm.length);
       for (let i = 0; i < pcm.length; i++) {
@@ -804,7 +1287,7 @@
 
       const source = playCtx.createBufferSource();
       source.buffer = buffer;
-      source.connect(playCtx.destination);
+      source.connect(speakerAnalyser);
 
       const now = playCtx.currentTime;
       if (nextPlayTime < now) {
@@ -814,20 +1297,16 @@
       nextPlayTime += buffer.duration;
 
       activeSources.add(source);
-      orb.className = "orb speaking";
-      voiceLabel.textContent = "Speaking (interrupt anytime)";
+      setVoiceMode("speaking", "SPEAKING");
 
       source.onended = () => {
         activeSources.delete(source);
         if (activeSources.size === 0 && voiceActive) {
-          orb.className = "orb listening";
-          voiceLabel.textContent = "Listening";
+          setVoiceMode("listening", "LISTENING");
         }
       };
     }
 
-    // Box-filter averaging downsampler to 16kHz PCM16 (prevents aliasing distortion
-    // that makes consonants and technical names harder for speech recognition).
     const WORKLET_CODE = `
       class Pcm16Downsampler extends AudioWorkletProcessor {
         constructor() {
@@ -875,6 +1354,11 @@
       });
 
       captureCtx = new AudioContext();
+      micAnalyser = captureCtx.createAnalyser();
+      micAnalyser.fftSize = 256;
+      micAnalyser.smoothingTimeConstant = 0.75;
+      micFreqData = new Uint8Array(micAnalyser.frequencyBinCount);
+
       const blob = new Blob([WORKLET_CODE], { type: "application/javascript" });
       const workletUrl = URL.createObjectURL(blob);
       await captureCtx.audioWorklet.addModule(workletUrl);
@@ -888,6 +1372,7 @@
         ws.send(JSON.stringify({ type: "audio", data }));
       };
 
+      source.connect(micAnalyser);
       source.connect(worklet);
     }
 
@@ -896,6 +1381,8 @@
         for (const track of micStream.getTracks()) track.stop();
         micStream = null;
       }
+      micAnalyser = null;
+      micFreqData = null;
       if (captureCtx) {
         void captureCtx.close();
         captureCtx = null;
@@ -903,6 +1390,9 @@
       stopPlayback();
     }
 
+    // =========================================================================
+    // Screen Capture (On-Demand Single Frame)
+    // =========================================================================
     async function linkScreen() {
       clearError();
       try {
@@ -916,13 +1406,10 @@
         await screenVideo.play();
 
         const track = screenStream.getVideoTracks()[0];
-        if (track) {
-          track.onended = () => unlinkScreen();
-        }
+        if (track) track.onended = () => unlinkScreen();
 
-        screenDot.classList.add("active");
-        screenLabel.textContent = "Screen linked (say 'look at my screen' or click Send snapshot)";
-        linkScreenBtn.textContent = "Unlink screen";
+        linkScreenBtn.textContent = "Screen linked";
+        linkScreenBtn.classList.add("ghost-active");
         sendFrameBtn.disabled = false;
       } catch (err) {
         showError(`Screen capture error: ${err.message || err}`);
@@ -935,9 +1422,8 @@
         screenStream = null;
       }
       screenVideo = null;
-      screenDot.classList.remove("active");
-      screenLabel.textContent = "Screen not linked (on-demand snapshots only, zero idle video tokens)";
       linkScreenBtn.textContent = "Link screen";
+      linkScreenBtn.classList.remove("ghost-active");
       sendFrameBtn.disabled = true;
     }
 
@@ -949,8 +1435,8 @@
       const scale = Math.min(1, maxWidth / screenVideo.videoWidth);
       snapCanvas.width = Math.round(screenVideo.videoWidth * scale);
       snapCanvas.height = Math.round(screenVideo.videoHeight * scale);
-      const ctx = snapCanvas.getContext("2d");
-      ctx.drawImage(screenVideo, 0, 0, snapCanvas.width, snapCanvas.height);
+      const snapCtx = snapCanvas.getContext("2d");
+      snapCtx.drawImage(screenVideo, 0, 0, snapCanvas.width, snapCanvas.height);
       const dataUrl = snapCanvas.toDataURL("image/jpeg", 0.75);
       return dataUrl.split(",")[1] || null;
     }
@@ -979,19 +1465,21 @@
         ...(requestId ? {} : { text: "Here is a snapshot of my current screen." }),
       }));
       flashPill(snapshotPill);
+      spawnShockwave([52, 211, 153]);
     }
 
+    // =========================================================================
+    // Controls & WebSocket Events
+    // =========================================================================
     async function startVoice() {
       clearError();
       try {
-        if (!playCtx) {
-          playCtx = new AudioContext({ sampleRate: 24000 });
-        }
-        await playCtx.resume();
+        ensurePlayContext();
         await startMic();
         voiceActive = true;
         toggleVoiceBtn.textContent = "Stop voice";
         toggleVoiceBtn.className = "danger";
+        setVoiceMode("connecting", "CONNECTING");
         ws.send(JSON.stringify({ type: "start_voice", voiceName: voiceSelect.value }));
       } catch (err) {
         stopMic();
@@ -1004,14 +1492,17 @@
       stopMic();
       toggleVoiceBtn.textContent = "Start voice";
       toggleVoiceBtn.className = "primary";
-      orb.className = "orb";
-      voiceLabel.textContent = "Voice idle";
-      voiceSub.textContent = "Click Start voice to talk and interrupt naturally.";
+      setVoiceMode("idle", "IDLE");
       statusDot.className = "dot";
       ws.send(JSON.stringify({ type: "stop_voice" }));
     }
 
     toggleVoiceBtn.addEventListener("click", () => {
+      if (voiceActive) stopVoice();
+      else void startVoice();
+    });
+
+    orbViewport.addEventListener("click", () => {
       if (voiceActive) stopVoice();
       else void startVoice();
     });
@@ -1031,6 +1522,16 @@
         return;
       }
       sendScreenSnapshot();
+    });
+
+    transcriptBtn.addEventListener("click", () => {
+      transcriptDrawer.classList.toggle("open");
+      transcriptBtn.classList.toggle("ghost-active", transcriptDrawer.classList.contains("open"));
+    });
+
+    closeTranscriptBtn.addEventListener("click", () => {
+      transcriptDrawer.classList.remove("open");
+      transcriptBtn.classList.remove("ghost-active");
     });
 
     textForm.addEventListener("submit", (e) => {
@@ -1063,7 +1564,7 @@
         approvalToggle.checked = Boolean(msg.config.requireApproval);
         if (msg.config.voiceName) voiceSelect.value = msg.config.voiceName;
 
-        manualRepo.innerHTML = `<option value="">default workspace</option>`;
+        manualRepo.innerHTML = `<option value="">workspace</option>`;
         for (const repo of msg.config.repos) {
           const opt = document.createElement("option");
           opt.value = repo;
@@ -1087,12 +1588,10 @@
       if (msg.type === "voice_status") {
         statusDot.className = `dot ${msg.status}`;
         if (msg.status === "connecting") {
-          voiceLabel.textContent = "Connecting to Gemini Live...";
-          voiceSub.textContent = "Opening bidirectional audio stream.";
+          setVoiceMode("connecting", "CONNECTING");
         } else if (msg.status === "connected") {
-          orb.className = "orb listening";
-          voiceLabel.textContent = "Listening";
-          voiceSub.textContent = "Speak normally. Interrupt anytime while agents run in the background.";
+          setVoiceMode("listening", "LISTENING");
+          spawnShockwave([56, 189, 248]);
         } else {
           if (voiceActive) stopVoice();
         }
@@ -1112,6 +1611,7 @@
       if (msg.type === "interrupted") {
         stopPlayback();
         flashPill(interruptPill);
+        spawnShockwave([251, 191, 36]);
         resetTranscriptTurn();
         return;
       }
@@ -1127,7 +1627,11 @@
       }
 
       if (msg.type === "task_update") {
+        const prev = tasks.get(msg.task.id);
         tasks.set(msg.task.id, msg.task);
+        if (!prev || (prev.status !== msg.task.status && msg.task.status === "running")) {
+          spawnShockwave([167, 139, 250]);
+        }
         renderTasks();
         return;
       }
