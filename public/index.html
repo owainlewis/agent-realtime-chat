@@ -39,6 +39,7 @@
       border-bottom: 1px solid var(--border);
       background: var(--panel);
       gap: 16px;
+      flex-wrap: wrap;
     }
 
     .brand {
@@ -63,10 +64,11 @@
     .meta {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
       font-size: 12px;
       color: var(--muted);
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      flex-wrap: wrap;
     }
 
     .chip {
@@ -74,6 +76,19 @@
       border-radius: 6px;
       background: var(--panel-2);
       border: 1px solid var(--border);
+    }
+
+    .toggle-label {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      cursor: pointer;
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
     }
 
     main {
@@ -107,29 +122,31 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
     }
 
     .voice-hero {
       background: var(--panel);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 22px;
+      padding: 18px 20px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 16px;
-      margin-bottom: 16px;
+      gap: 14px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
     }
 
     .voice-status-wrap {
       display: flex;
       align-items: center;
-      gap: 16px;
+      gap: 14px;
     }
 
     .orb {
-      width: 52px;
-      height: 52px;
+      width: 48px;
+      height: 48px;
       border-radius: 50%;
       background: radial-gradient(circle at 30% 30%, #38bdf8, #1d4ed8);
       opacity: 0.35;
@@ -156,23 +173,56 @@
     }
 
     .voice-label {
-      font-size: 16px;
+      font-size: 15px;
       font-weight: 600;
-      margin-bottom: 4px;
+      margin-bottom: 3px;
     }
 
     .voice-sub {
-      font-size: 13px;
+      font-size: 12px;
       color: var(--muted);
     }
 
     .controls {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 8px;
+      flex-wrap: wrap;
     }
 
-    select, input, button {
+    .screen-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      margin-bottom: 12px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .screen-status {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .screen-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--muted);
+    }
+
+    .screen-dot.active {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+
+    select, input[type="text"], button {
       font: inherit;
       color: var(--text);
       border-radius: 8px;
@@ -180,17 +230,22 @@
       background: var(--panel-2);
     }
 
-    select, input {
-      padding: 9px 11px;
+    select, input[type="text"] {
+      padding: 8px 10px;
       font-size: 13px;
     }
 
     button {
-      padding: 10px 16px;
+      padding: 9px 14px;
       font-size: 13px;
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    button:disabled {
+      opacity: 0.45;
+      cursor: not-allowed;
     }
 
     button.primary {
@@ -199,7 +254,13 @@
       border-color: var(--accent);
     }
 
-    button.primary:hover { filter: brightness(1.08); }
+    button.approve {
+      background: rgba(52, 211, 153, 0.18);
+      color: var(--green);
+      border-color: rgba(52, 211, 153, 0.45);
+    }
+
+    button.primary:hover:not(:disabled) { filter: brightness(1.08); }
 
     button.danger {
       background: rgba(248, 113, 113, 0.15);
@@ -225,19 +286,28 @@
 
     .banner.visible { display: block; }
 
-    .interrupt-pill {
+    .pill {
       display: inline-block;
       padding: 2px 8px;
       border-radius: 999px;
       font-size: 11px;
-      background: rgba(251, 191, 36, 0.16);
-      color: var(--amber);
-      border: 1px solid rgba(251, 191, 36, 0.4);
       opacity: 0;
       transition: opacity 0.2s ease;
     }
 
-    .interrupt-pill.flash { opacity: 1; }
+    .pill.interrupt {
+      background: rgba(251, 191, 36, 0.16);
+      color: var(--amber);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+    }
+
+    .pill.snapshot {
+      background: rgba(52, 211, 153, 0.16);
+      color: var(--green);
+      border: 1px solid rgba(52, 211, 153, 0.4);
+    }
+
+    .pill.flash { opacity: 1; }
 
     .transcript {
       flex: 1;
@@ -318,6 +388,10 @@
       gap: 8px;
     }
 
+    .task-card.pending_approval {
+      border-color: rgba(251, 191, 36, 0.5);
+    }
+
     .task-head {
       display: flex;
       align-items: center;
@@ -353,6 +427,7 @@
       font-weight: 600;
     }
 
+    .status.pending_approval { background: rgba(251, 191, 36, 0.18); color: var(--amber); }
     .status.running { background: rgba(56, 189, 248, 0.18); color: var(--accent); }
     .status.completed { background: rgba(52, 211, 153, 0.18); color: var(--green); }
     .status.failed { background: rgba(248, 113, 113, 0.18); color: var(--red); }
@@ -361,6 +436,12 @@
     .task-prompt {
       font-size: 14px;
       font-weight: 500;
+    }
+
+    .task-cwd {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
     .task-summary {
@@ -406,7 +487,11 @@
     </div>
     <div class="meta">
       <span id="modelChip" class="chip">model: ...</span>
-      <span id="workspaceChip" class="chip">workspace: ...</span>
+      <span id="contextChip" class="chip">0 repos / 0 skills</span>
+      <label class="toggle-label" title="Require clicking Approve before a voice-dispatched coding agent runs">
+        <input id="approvalToggle" type="checkbox" checked />
+        <span>Approve before run</span>
+      </label>
     </div>
   </header>
 
@@ -414,7 +499,10 @@
     <section>
       <div class="section-title">
         <span>Two-Way Voice (Gemini Live)</span>
-        <span id="interruptPill" class="interrupt-pill">Interrupted</span>
+        <div>
+          <span id="snapshotPill" class="pill snapshot">Screen sent</span>
+          <span id="interruptPill" class="pill interrupt">Interrupted</span>
+        </div>
       </div>
 
       <div id="errorBanner" class="banner"></div>
@@ -439,10 +527,21 @@
         </div>
       </div>
 
+      <div class="screen-bar">
+        <div class="screen-status">
+          <span id="screenDot" class="screen-dot"></span>
+          <span id="screenLabel">Screen not linked (on-demand snapshots only, zero idle video tokens)</span>
+        </div>
+        <div class="controls">
+          <button id="linkScreenBtn" class="small">Link screen</button>
+          <button id="sendFrameBtn" class="small" disabled>Send snapshot</button>
+        </div>
+      </div>
+
       <div id="transcript" class="transcript">
         <div class="empty">
           Speak normally once connected.<br />
-          Try: "Ask Claude to summarize this repo" or "Have Codex check for unused exports".
+          Add context files in <code>context/</code> and skills in <code>skills/</code>, then ask Claude or Codex to run tasks.
         </div>
       </div>
 
@@ -472,6 +571,9 @@
           <option value="pi">Pi</option>
           <option value="mock">Mock</option>
         </select>
+        <select id="manualRepo">
+          <option value="">default workspace</option>
+        </select>
         <input id="manualPrompt" type="text" placeholder="Quick test dispatch without mic..." autocomplete="off" />
         <button type="submit">Run</button>
       </form>
@@ -481,13 +583,15 @@
   <script>
     const statusDot = document.getElementById("statusDot");
     const modelChip = document.getElementById("modelChip");
-    const workspaceChip = document.getElementById("workspaceChip");
+    const contextChip = document.getElementById("contextChip");
+    const approvalToggle = document.getElementById("approvalToggle");
     const orb = document.getElementById("orb");
     const voiceLabel = document.getElementById("voiceLabel");
     const voiceSub = document.getElementById("voiceSub");
     const voiceSelect = document.getElementById("voiceSelect");
     const toggleVoiceBtn = document.getElementById("toggleVoiceBtn");
     const interruptPill = document.getElementById("interruptPill");
+    const snapshotPill = document.getElementById("snapshotPill");
     const errorBanner = document.getElementById("errorBanner");
     const transcriptEl = document.getElementById("transcript");
     const textForm = document.getElementById("textForm");
@@ -496,7 +600,12 @@
     const taskCountEl = document.getElementById("taskCount");
     const manualForm = document.getElementById("manualForm");
     const manualAgent = document.getElementById("manualAgent");
+    const manualRepo = document.getElementById("manualRepo");
     const manualPrompt = document.getElementById("manualPrompt");
+    const linkScreenBtn = document.getElementById("linkScreenBtn");
+    const sendFrameBtn = document.getElementById("sendFrameBtn");
+    const screenDot = document.getElementById("screenDot");
+    const screenLabel = document.getElementById("screenLabel");
 
     const tasks = new Map();
     let voiceActive = false;
@@ -505,6 +614,10 @@
     let playCtx = null;
     let nextPlayTime = 0;
     const activeSources = new Set();
+
+    let screenStream = null;
+    let screenVideo = null;
+    const snapCanvas = document.createElement("canvas");
 
     let lastMsgRole = null;
     let lastMsgBodyEl = null;
@@ -522,9 +635,9 @@
       errorBanner.classList.remove("visible");
     }
 
-    function flashInterrupt() {
-      interruptPill.classList.add("flash");
-      setTimeout(() => interruptPill.classList.remove("flash"), 1200);
+    function flashPill(el) {
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), 1200);
     }
 
     function appendTranscript(role, text) {
@@ -568,34 +681,56 @@
       tasksEl.innerHTML = "";
       for (const task of list) {
         const card = document.createElement("div");
-        card.className = "task-card";
+        card.className = `task-card ${task.status}`;
 
         const head = document.createElement("div");
         head.className = "task-head";
 
         const badges = document.createElement("div");
         badges.className = "task-badges";
+        const statusLabel = task.status === "pending_approval" ? "needs approval" : task.status;
         badges.innerHTML = `
           <span>${task.id}</span>
           <span class="badge ${task.agent}">${task.agent}</span>
-          <span class="status ${task.status}">${task.status}</span>
+          <span class="status ${task.status}">${statusLabel}</span>
         `;
         head.appendChild(badges);
 
-        if (task.status === "running") {
+        const actions = document.createElement("div");
+        actions.className = "controls";
+
+        if (task.status === "pending_approval") {
+          const approveBtn = document.createElement("button");
+          approveBtn.className = "approve small";
+          approveBtn.textContent = "Approve";
+          approveBtn.onclick = () => ws.send(JSON.stringify({ type: "approve_task", taskId: task.id }));
+          actions.appendChild(approveBtn);
+
+          const rejectBtn = document.createElement("button");
+          rejectBtn.className = "danger small";
+          rejectBtn.textContent = "Reject";
+          rejectBtn.onclick = () => ws.send(JSON.stringify({ type: "reject_task", taskId: task.id }));
+          actions.appendChild(rejectBtn);
+        } else if (task.status === "running") {
           const cancelBtn = document.createElement("button");
           cancelBtn.className = "danger small";
           cancelBtn.textContent = "Cancel";
           cancelBtn.onclick = () => ws.send(JSON.stringify({ type: "cancel_task", taskId: task.id }));
-          head.appendChild(cancelBtn);
+          actions.appendChild(cancelBtn);
         }
 
+        head.appendChild(actions);
         card.appendChild(head);
 
         const promptEl = document.createElement("div");
         promptEl.className = "task-prompt";
         promptEl.textContent = task.prompt;
         card.appendChild(promptEl);
+
+        const cwdEl = document.createElement("div");
+        cwdEl.className = "task-cwd";
+        cwdEl.textContent = task.cwd;
+        card.appendChild(cwdEl);
 
         if (task.summary) {
           const summaryEl = document.createElement("div");
@@ -673,7 +808,7 @@
 
       const now = playCtx.currentTime;
       if (nextPlayTime < now) {
-        nextPlayTime = now + 0.02;
+        nextPlayTime = now + 0.01;
       }
       source.start(nextPlayTime);
       nextPlayTime += buffer.duration;
@@ -691,23 +826,36 @@
       };
     }
 
+    // Box-filter averaging downsampler to 16kHz PCM16 (prevents aliasing distortion
+    // that makes consonants and technical names harder for speech recognition).
     const WORKLET_CODE = `
       class Pcm16Downsampler extends AudioWorkletProcessor {
         constructor() {
           super();
           this.ratio = sampleRate / 16000;
+          this.acc = 0;
+          this.accCount = 0;
+          this.phase = 0;
           this.buffer = [];
         }
         process(inputs) {
           const input = inputs[0]?.[0];
           if (!input) return true;
-          for (let i = 0; i < input.length; i += this.ratio) {
-            const idx = Math.floor(i);
-            const s = Math.max(-1, Math.min(1, input[idx]));
-            this.buffer.push(s < 0 ? s * 0x8000 : s * 0x7fff);
+          for (let i = 0; i < input.length; i++) {
+            this.acc += input[i];
+            this.accCount++;
+            this.phase += 1;
+            if (this.phase >= this.ratio) {
+              const avg = this.acc / this.accCount;
+              const clamped = Math.max(-1, Math.min(1, avg));
+              this.buffer.push(clamped < 0 ? Math.round(clamped * 0x8000) : Math.round(clamped * 0x7fff));
+              this.acc = 0;
+              this.accCount = 0;
+              this.phase -= this.ratio;
+            }
           }
-          if (this.buffer.length >= 1600) {
-            const out = new Int16Array(this.buffer.splice(0, 1600));
+          while (this.buffer.length >= 512) {
+            const out = new Int16Array(this.buffer.splice(0, 512));
             this.port.postMessage(out.buffer, [out.buffer]);
           }
           return true;
@@ -755,6 +903,84 @@
       stopPlayback();
     }
 
+    async function linkScreen() {
+      clearError();
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({
+          video: { frameRate: 1 },
+          audio: false,
+        });
+        screenVideo = document.createElement("video");
+        screenVideo.srcObject = screenStream;
+        screenVideo.muted = true;
+        await screenVideo.play();
+
+        const track = screenStream.getVideoTracks()[0];
+        if (track) {
+          track.onended = () => unlinkScreen();
+        }
+
+        screenDot.classList.add("active");
+        screenLabel.textContent = "Screen linked (say 'look at my screen' or click Send snapshot)";
+        linkScreenBtn.textContent = "Unlink screen";
+        sendFrameBtn.disabled = false;
+      } catch (err) {
+        showError(`Screen capture error: ${err.message || err}`);
+      }
+    }
+
+    function unlinkScreen() {
+      if (screenStream) {
+        for (const track of screenStream.getTracks()) track.stop();
+        screenStream = null;
+      }
+      screenVideo = null;
+      screenDot.classList.remove("active");
+      screenLabel.textContent = "Screen not linked (on-demand snapshots only, zero idle video tokens)";
+      linkScreenBtn.textContent = "Link screen";
+      sendFrameBtn.disabled = true;
+    }
+
+    function captureCurrentFrameJpeg() {
+      if (!screenVideo || screenVideo.videoWidth === 0 || screenVideo.videoHeight === 0) {
+        return null;
+      }
+      const maxWidth = 1024;
+      const scale = Math.min(1, maxWidth / screenVideo.videoWidth);
+      snapCanvas.width = Math.round(screenVideo.videoWidth * scale);
+      snapCanvas.height = Math.round(screenVideo.videoHeight * scale);
+      const ctx = snapCanvas.getContext("2d");
+      ctx.drawImage(screenVideo, 0, 0, snapCanvas.width, snapCanvas.height);
+      const dataUrl = snapCanvas.toDataURL("image/jpeg", 0.75);
+      return dataUrl.split(",")[1] || null;
+    }
+
+    function sendScreenSnapshot(requestId) {
+      const data = captureCurrentFrameJpeg();
+      if (!data) {
+        if (requestId) {
+          ws.send(JSON.stringify({
+            type: "screen_frame",
+            requestId,
+            ok: false,
+            message: "Screen is not linked yet. Ask the user to click Link screen in the browser.",
+          }));
+        } else {
+          showError("Click Link screen first before sending a snapshot.");
+        }
+        return;
+      }
+
+      ws.send(JSON.stringify({
+        type: "screen_frame",
+        requestId,
+        ok: true,
+        data,
+        ...(requestId ? {} : { text: "Here is a snapshot of my current screen." }),
+      }));
+      flashPill(snapshotPill);
+    }
+
     async function startVoice() {
       clearError();
       try {
@@ -790,6 +1016,23 @@
       else void startVoice();
     });
 
+    approvalToggle.addEventListener("change", () => {
+      ws.send(JSON.stringify({ type: "set_require_approval", enabled: approvalToggle.checked }));
+    });
+
+    linkScreenBtn.addEventListener("click", () => {
+      if (screenStream) unlinkScreen();
+      else void linkScreen();
+    });
+
+    sendFrameBtn.addEventListener("click", () => {
+      if (!voiceActive) {
+        showError("Start voice before sending a screen snapshot.");
+        return;
+      }
+      sendScreenSnapshot();
+    });
+
     textForm.addEventListener("submit", (e) => {
       e.preventDefault();
       const text = textInput.value.trim();
@@ -805,6 +1048,7 @@
       ws.send(JSON.stringify({
         type: "manual_dispatch",
         agent: manualAgent.value,
+        cwd: manualRepo.value || undefined,
         prompt,
       }));
       manualPrompt.value = "";
@@ -815,13 +1059,28 @@
 
       if (msg.type === "init") {
         modelChip.textContent = `model: ${msg.config.model}`;
-        workspaceChip.textContent = `workspace: ${msg.config.workspaceDir}`;
+        contextChip.textContent = `${msg.config.repos.length} repos / ${msg.config.skills.length} skills`;
+        approvalToggle.checked = Boolean(msg.config.requireApproval);
         if (msg.config.voiceName) voiceSelect.value = msg.config.voiceName;
+
+        manualRepo.innerHTML = `<option value="">default workspace</option>`;
+        for (const repo of msg.config.repos) {
+          const opt = document.createElement("option");
+          opt.value = repo;
+          opt.textContent = repo;
+          manualRepo.appendChild(opt);
+        }
+
         if (!msg.config.hasApiKey) {
           showError("GEMINI_API_KEY is missing. Copy .env.example to .env and add your key, then restart.");
         }
         for (const task of msg.tasks) tasks.set(task.id, task);
         renderTasks();
+        return;
+      }
+
+      if (msg.type === "approval_mode") {
+        approvalToggle.checked = Boolean(msg.enabled);
         return;
       }
 
@@ -840,6 +1099,11 @@
         return;
       }
 
+      if (msg.type === "request_screen_capture") {
+        sendScreenSnapshot(msg.requestId);
+        return;
+      }
+
       if (msg.type === "audio") {
         playPcm24k(msg.data);
         return;
@@ -847,7 +1111,7 @@
 
       if (msg.type === "interrupted") {
         stopPlayback();
-        flashInterrupt();
+        flashPill(interruptPill);
         resetTranscriptTurn();
         return;
       }

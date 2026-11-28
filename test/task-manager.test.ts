@@ -19,17 +19,10 @@ describe("TaskManager", () => {
       workspaceDir: process.cwd(),
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
+      requireApproval: false,
     });
 
-    const firstDone = new Promise<TaskRecord>((resolve) => {
-      const off = manager.onComplete((task) => {
-        if (task.id === "task-1") {
-          off();
-          resolve(task);
-        }
-      });
-    });
-
+    const firstDone = waitForCompletion(manager, "task-1");
     const initial = manager.dispatch({ agent: "mock", prompt: "Inspect auth module" });
     assert.equal(initial.id, "task-1");
     assert.equal(initial.status, "running");
@@ -50,11 +43,38 @@ describe("TaskManager", () => {
     assert.equal(manager.listTasks().length, 2);
   });
 
+  it("holds tasks in pending_approval when requireApproval is enabled until approved or rejected", async () => {
+    const manager = new TaskManager({
+      workspaceDir: process.cwd(),
+      claudePermissionMode: "acceptEdits",
+      codexSandboxMode: "workspace-write",
+      requireApproval: true,
+    });
+
+    const queued = manager.dispatch({ agent: "mock", prompt: "Run refactor" });
+    assert.equal(queued.status, "pending_approval");
+
+    const done = waitForCompletion(manager, queued.id);
+    const approved = manager.approveTask(queued.id);
+    assert.equal(approved.ok, true);
+    assert.equal(approved.task?.status, "running");
+
+    const finished = await done;
+    assert.equal(finished.status, "completed");
+
+    const second = manager.dispatch({ agent: "mock", prompt: "Unwanted edit" });
+    assert.equal(second.status, "pending_approval");
+    const rejected = manager.rejectTask(second.id);
+    assert.equal(rejected.ok, true);
+    assert.equal(manager.getTask(second.id)?.status, "cancelled");
+  });
+
   it("cancels a running task cleanly", async () => {
     const manager = new TaskManager({
       workspaceDir: process.cwd(),
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
+      requireApproval: false,
     });
 
     const task = manager.dispatch({ agent: "mock", prompt: "Long task" });

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { type WebSocket, WebSocketServer } from "ws";
 import { AGENT_ADAPTERS, isAgentName } from "./agents.js";
 import type { AppConfig } from "./config.js";
+import type { WorkspaceContext } from "./context.js";
 import { GeminiLiveBridge } from "./gemini-live.js";
 import type { TaskManager } from "./task-manager.js";
 
@@ -20,6 +21,10 @@ interface ClientMessage {
   prompt?: string;
   cwd?: string;
   voiceName?: string;
+  requestId?: string;
+  ok?: boolean;
+  message?: string;
+  enabled?: boolean;
 }
 
 function sendJson(ws: WebSocket, payload: Record<string, unknown>): void {
@@ -28,7 +33,17 @@ function sendJson(ws: WebSocket, payload: Record<string, unknown>): void {
   }
 }
 
-export function createAppServer(config: AppConfig, taskManager: TaskManager): Server {
+export function isAllowedOrigin(origin: string | undefined, port: number): boolean {
+  if (!origin) return true;
+  const allowed = new Set([`http://localhost:${port}`, `http://127.0.0.1:${port}`]);
+  return allowed.has(origin);
+}
+
+export function createAppServer(
+  config: AppConfig,
+  taskManager: TaskManager,
+  workspaceContext: WorkspaceContext,
+): Server {
   const indexHtml = readFileSync(PUBLIC_INDEX_PATH, "utf8");
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
@@ -47,6 +62,9 @@ export function createAppServer(config: AppConfig, taskManager: TaskManager): Se
           model: config.geminiLiveModel,
           voiceName: config.voiceName,
           workspaceDir: config.workspaceDir,
+          requireApproval: taskManager.requireApproval,
+          repoCount: workspaceContext.snapshot.repos.length,
+          skillCount: workspaceContext.snapshot.skills.length,
           hasApiKey: Boolean(config.geminiApiKey),
           agents: Object.keys(AGENT_ADAPTERS),
         }),
@@ -58,10 +76,39 @@ export function createAppServer(config: AppConfig, taskManager: TaskManager): Se
     res.end("Not found");
   });
 
-  const wss = new WebSocketServer({ server, path: "/ws" });
+  const wss = new WebSocketServer({
+    server,
+    path: "/ws",
+    verifyClient: (info: { origin?: string }) => isAllowedOrigin(info.origin, config.port),
+  });
 
   wss.on("connection", (ws: WebSocket) => {
     let liveBridge: GeminiLiveBridge | null = null;
+    const pendingScreenRequests = new Map<
+      string,
+      (res: { ok: boolean; message: string }) => void
+    >();
+    let screenReqCounter = 1;
+
+    const requestScreenCapture = (): Promise<{ ok: boolean; message: string }> => {
+      return new Promise((resolveCapture) => {
+        const requestId = `scr-${screenReqCounter++}`;
+        const timer = setTimeout(() => {
+          pendingScreenRequests.delete(requestId);
+          resolveCapture({
+            ok: false,
+            message: "Screen capture timed out. Ask the user to click Link screen first.",
+          });
+        }, 4000);
+
+        pendingScreenRequests.set(requestId, (result) => {
+          clearTimeout(timer);
+          resolveCapture(result);
+        });
+
+        sendJson(ws, { type: "request_screen_capture", requestId });
+      });
+    };
 
     const unsubscribeTasks = taskManager.onUpdate((task) => {
       sendJson(ws, { type: "task_update", task });
@@ -73,6 +120,9 @@ export function createAppServer(config: AppConfig, taskManager: TaskManager): Se
         model: config.geminiLiveModel,
         voiceName: config.voiceName,
         workspaceDir: config.workspaceDir,
+        requireApproval: taskManager.requireApproval,
+        repos: workspaceContext.snapshot.repos.map((r) => r.name),
+        skills: workspaceContext.snapshot.skills.map((s) => s.name),
         hasApiKey: Boolean(config.geminiApiKey),
         agents: Object.values(AGENT_ADAPTERS).map((a) => ({
           name: a.name,
@@ -104,8 +154,11 @@ export function createAppServer(config: AppConfig, taskManager: TaskManager): Se
             model: config.geminiLiveModel,
             voiceName,
             workspaceDir: config.workspaceDir,
+            silenceDurationMs: config.silenceDurationMs,
+            thinkingBudget: config.thinkingBudget,
           },
           taskManager,
+          workspaceContext,
           {
             onAudio: (data) => sendJson(ws, { type: "audio", data }),
             onInterrupted: () => sendJson(ws, { type: "interrupted" }),
@@ -113,6 +166,7 @@ export function createAppServer(config: AppConfig, taskManager: TaskManager): Se
             onTranscript: (role, text) => sendJson(ws, { type: "transcript", role, text }),
             onStatus: (status) => sendJson(ws, { type: "voice_status", status }),
             onError: (message) => sendJson(ws, { type: "error", message }),
+            onRequestScreenCapture: requestScreenCapture,
           },
         );
 
@@ -138,12 +192,47 @@ export function createAppServer(config: AppConfig, taskManager: TaskManager): Se
         return;
       }
 
+      if (msg.type === "screen_frame") {
+        if (typeof msg.data === "string" && liveBridge) {
+          liveBridge.sendImageFrame(msg.data, msg.text);
+        }
+        if (msg.requestId && pendingScreenRequests.has(msg.requestId)) {
+          const resolver = pendingScreenRequests.get(msg.requestId);
+          pendingScreenRequests.delete(msg.requestId);
+          resolver?.({
+            ok: msg.ok !== false && Boolean(msg.data),
+            message:
+              msg.message ??
+              (msg.data
+                ? "Fresh screenshot sent to the live session."
+                : "No screen is linked. Ask the user to click Link screen."),
+          });
+        }
+        return;
+      }
+
       if (msg.type === "text" && typeof msg.text === "string") {
         if (!liveBridge) {
           sendJson(ws, { type: "error", message: "Start voice session before sending messages." });
           return;
         }
         liveBridge.sendText(msg.text);
+        return;
+      }
+
+      if (msg.type === "set_require_approval" && typeof msg.enabled === "boolean") {
+        taskManager.setRequireApproval(msg.enabled);
+        sendJson(ws, { type: "approval_mode", enabled: taskManager.requireApproval });
+        return;
+      }
+
+      if (msg.type === "approve_task" && typeof msg.taskId === "string") {
+        taskManager.approveTask(msg.taskId);
+        return;
+      }
+
+      if (msg.type === "reject_task" && typeof msg.taskId === "string") {
+        taskManager.rejectTask(msg.taskId);
         return;
       }
 
@@ -154,16 +243,26 @@ export function createAppServer(config: AppConfig, taskManager: TaskManager): Se
 
       if (msg.type === "manual_dispatch" && typeof msg.prompt === "string") {
         const agent = msg.agent && isAgentName(msg.agent) ? msg.agent : "claude";
+        const resolvedRepo = workspaceContext.resolveRepoDir(msg.cwd);
+        if (!resolvedRepo.ok) {
+          sendJson(ws, { type: "error", message: resolvedRepo.error });
+          return;
+        }
         taskManager.dispatch({
           agent,
           prompt: msg.prompt,
-          cwd: msg.cwd,
+          cwd: resolvedRepo.path,
+          bypassApproval: true,
         });
       }
     });
 
     ws.on("close", () => {
       unsubscribeTasks();
+      for (const resolvePending of pendingScreenRequests.values()) {
+        resolvePending({ ok: false, message: "Browser disconnected." });
+      }
+      pendingScreenRequests.clear();
       liveBridge?.close();
       liveBridge = null;
     });

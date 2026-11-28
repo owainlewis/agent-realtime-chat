@@ -7,6 +7,14 @@ export interface AppConfig {
   geminiLiveModel: string;
   voiceName: string;
   workspaceDir: string;
+  allowedRoots: string[];
+  reposRoot: string | null;
+  skillsDirs: string[];
+  contextDirs: string[];
+  contextFiles: string[];
+  requireApproval: boolean;
+  silenceDurationMs: number;
+  thinkingBudget: number | null;
   port: number;
   claudePermissionMode: string;
   codexSandboxMode: string;
@@ -40,18 +48,78 @@ export function expandHome(inputPath: string): string {
   return inputPath;
 }
 
+function parseCsvPaths(raw: string | undefined): string[] {
+  if (!raw?.trim()) return [];
+  return raw
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean)
+    .map((entry) => resolve(expandHome(entry)));
+}
+
+function parseBoolean(raw: string | undefined, fallback: boolean): boolean {
+  if (raw === undefined || raw.trim() === "") return fallback;
+  return ["1", "true", "yes", "on"].includes(raw.trim().toLowerCase());
+}
+
 export function loadConfig(): AppConfig {
   loadDotEnv();
 
   const workspaceRaw = process.env.WORKSPACE_DIR?.trim();
+  const workspaceDir = workspaceRaw ? resolve(expandHome(workspaceRaw)) : process.cwd();
+
+  const reposRootRaw = process.env.REPOS_ROOT?.trim();
+  const reposRoot = reposRootRaw ? resolve(expandHome(reposRootRaw)) : null;
+
+  const extraAllowedRoots = parseCsvPaths(process.env.ALLOWED_ROOTS);
+  const allowedRoots = Array.from(
+    new Set([workspaceDir, ...(reposRoot ? [reposRoot] : []), ...extraAllowedRoots]),
+  );
+
+  // Default to repo-local ./skills plus any extra SKILLS_DIRS configured in .env.
+  const localSkillsDir = resolve(workspaceDir, "skills");
+  const localClaudeSkillsDir = resolve(workspaceDir, ".claude/skills");
+  const extraSkillsDirs = parseCsvPaths(process.env.SKILLS_DIRS);
+  const skillsDirs = Array.from(
+    new Set([localSkillsDir, localClaudeSkillsDir, ...extraSkillsDirs].filter(existsSync)),
+  );
+
+  // Default to repo-local ./context plus any extra CONTEXT_DIRS configured in .env.
+  const localContextDir = resolve(workspaceDir, "context");
+  const extraContextDirs = parseCsvPaths(process.env.CONTEXT_DIRS);
+  const contextDirs = Array.from(
+    new Set([localContextDir, ...extraContextDirs].filter(existsSync)),
+  );
+
+  const extraContextFiles = parseCsvPaths(process.env.CONTEXT_FILES);
+  const defaultContextFiles = [
+    resolve(workspaceDir, "CLAUDE.md"),
+    resolve(workspaceDir, "AGENTS.md"),
+  ];
+  const contextFiles = Array.from(
+    new Set([...defaultContextFiles, ...extraContextFiles].filter(existsSync)),
+  );
+
   const portRaw = Number.parseInt(process.env.PORT ?? "3000", 10);
+  const silenceRaw = Number.parseInt(process.env.SILENCE_DURATION_MS ?? "400", 10);
+  const thinkingRaw = process.env.THINKING_BUDGET?.trim();
+  const parsedThinking =
+    thinkingRaw !== undefined && thinkingRaw !== "" ? Number.parseInt(thinkingRaw, 10) : 0;
 
   return {
     geminiApiKey: process.env.GEMINI_API_KEY?.trim() ?? "",
     geminiLiveModel:
       process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-2.5-flash-native-audio-preview-12-2025",
     voiceName: process.env.GEMINI_VOICE_NAME?.trim() || "Puck",
-    workspaceDir: workspaceRaw ? resolve(expandHome(workspaceRaw)) : process.cwd(),
+    workspaceDir,
+    allowedRoots,
+    reposRoot,
+    skillsDirs,
+    contextDirs,
+    contextFiles,
+    requireApproval: parseBoolean(process.env.REQUIRE_APPROVAL, true),
+    silenceDurationMs: Number.isNaN(silenceRaw) ? 400 : Math.max(150, silenceRaw),
+    thinkingBudget: Number.isNaN(parsedThinking) ? null : parsedThinking,
     port: Number.isNaN(portRaw) ? 3000 : portRaw,
     claudePermissionMode: process.env.CLAUDE_PERMISSION_MODE?.trim() || "acceptEdits",
     codexSandboxMode: process.env.CODEX_SANDBOX_MODE?.trim() || "workspace-write",
@@ -67,8 +135,13 @@ export function buildChildEnv(baseEnv: NodeJS.ProcessEnv = process.env): NodeJS.
       parts.unshift(dir);
     }
   }
+
+  // Strip the voice bridge's own Gemini API key so coding agents do not inherit it unnecessarily.
+  const sanitized = Object.fromEntries(
+    Object.entries(baseEnv).filter(([key]) => key !== "GEMINI_API_KEY"),
+  );
   return {
-    ...baseEnv,
+    ...sanitized,
     PATH: parts.join(":"),
   };
 }

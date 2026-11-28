@@ -2,7 +2,7 @@ import { type ChildProcess, spawn } from "node:child_process";
 import { AGENT_ADAPTERS, type AgentName, resolveWorkingDir } from "./agents.js";
 import { buildChildEnv } from "./config.js";
 
-export type TaskStatus = "running" | "completed" | "failed" | "cancelled";
+export type TaskStatus = "pending_approval" | "running" | "completed" | "failed" | "cancelled";
 
 export interface TaskRecord {
   id: string;
@@ -23,6 +23,7 @@ export interface TaskManagerOptions {
   workspaceDir: string;
   claudePermissionMode: string;
   codexSandboxMode: string;
+  requireApproval?: boolean;
   maxOutputChars?: number;
 }
 
@@ -31,6 +32,7 @@ export interface DispatchInput {
   prompt: string;
   cwd?: string;
   sessionId?: string;
+  bypassApproval?: boolean;
 }
 
 type TaskListener = (task: TaskRecord) => void;
@@ -46,8 +48,17 @@ export class TaskManager {
   constructor(options: TaskManagerOptions) {
     this.options = {
       ...options,
+      requireApproval: options.requireApproval ?? false,
       maxOutputChars: options.maxOutputChars ?? 32_000,
     };
+  }
+
+  get requireApproval(): boolean {
+    return this.options.requireApproval;
+  }
+
+  setRequireApproval(enabled: boolean): void {
+    this.options.requireApproval = enabled;
   }
 
   onUpdate(listener: TaskListener): () => void {
@@ -61,16 +72,16 @@ export class TaskManager {
   }
 
   dispatch(input: DispatchInput): TaskRecord {
-    const adapter = AGENT_ADAPTERS[input.agent];
     const id = `task-${this.nextId++}`;
     const cwd = resolveWorkingDir(this.options.workspaceDir, input.cwd);
+    const needsApproval = this.options.requireApproval && !input.bypassApproval;
 
     const record: TaskRecord = {
       id,
       agent: input.agent,
       prompt: input.prompt,
       cwd,
-      status: "running",
+      status: needsApproval ? "pending_approval" : "running",
       startedAt: Date.now(),
       sessionId: input.sessionId,
       output: "",
@@ -79,86 +90,49 @@ export class TaskManager {
     this.tasks.set(id, record);
     this.emitUpdate(record);
 
-    const { command, args } = adapter.buildCommand({
-      agent: input.agent,
-      prompt: input.prompt,
-      cwd,
-      sessionId: input.sessionId,
-      claudePermissionMode: this.options.claudePermissionMode,
-      codexSandboxMode: this.options.codexSandboxMode,
-    });
-
-    let stdout = "";
-    let stderr = "";
-
-    const child = spawn(command, args, {
-      cwd,
-      env: buildChildEnv(),
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-
-    this.processes.set(id, child);
-
-    const appendOutput = (chunk: string) => {
-      const combined = record.output + chunk;
-      record.output =
-        combined.length > this.options.maxOutputChars
-          ? combined.slice(-this.options.maxOutputChars)
-          : combined;
-      this.emitUpdate(record);
-    };
-
-    child.stdout?.on("data", (buf: Buffer) => {
-      const text = buf.toString("utf8");
-      stdout += text;
-      appendOutput(text);
-    });
-
-    child.stderr?.on("data", (buf: Buffer) => {
-      const text = buf.toString("utf8");
-      stderr += text;
-      appendOutput(text);
-    });
-
-    child.on("error", (err: Error) => {
-      this.processes.delete(id);
-      if (record.status !== "running") return;
-      record.status = "failed";
-      record.finishedAt = Date.now();
-      record.error = err.message;
-      record.summary = `Failed to start ${adapter.label}: ${err.message}`;
-      this.emitUpdate(record);
-      this.emitComplete(record);
-    });
-
-    child.on("close", (code: number | null) => {
-      this.processes.delete(id);
-      if (record.status !== "running") return;
-      record.exitCode = code;
-      record.finishedAt = Date.now();
-
-      const parsed = adapter.parseOutput(stdout, stderr);
-      if (parsed.sessionId) {
-        record.sessionId = parsed.sessionId;
-      }
-
-      if (code === 0) {
-        record.status = "completed";
-        record.summary = parsed.summary;
-      } else {
-        record.status = "failed";
-        record.error = stderr.trim() || `Exited with code ${code ?? "unknown"}`;
-        record.summary = parsed.summary || record.error;
-      }
-
-      this.emitUpdate(record);
-      this.emitComplete(record);
-    });
+    if (!needsApproval) {
+      this.startProcess(record);
+    }
 
     return { ...record };
   }
 
-  followup(taskId: string, prompt: string): TaskRecord {
+  approveTask(taskId: string): { ok: boolean; message: string; task?: TaskRecord } {
+    const record = this.tasks.get(taskId);
+    if (!record) {
+      return { ok: false, message: `Task ${taskId} not found.` };
+    }
+    if (record.status !== "pending_approval") {
+      return {
+        ok: false,
+        message: `Task ${taskId} is ${record.status}, not waiting for approval.`,
+      };
+    }
+
+    record.status = "running";
+    record.startedAt = Date.now();
+    this.emitUpdate(record);
+    this.startProcess(record);
+    return { ok: true, message: `Approved and started ${taskId}.`, task: { ...record } };
+  }
+
+  rejectTask(taskId: string): { ok: boolean; message: string } {
+    const record = this.tasks.get(taskId);
+    if (!record) {
+      return { ok: false, message: `Task ${taskId} not found.` };
+    }
+    if (record.status !== "pending_approval") {
+      return { ok: false, message: `Task ${taskId} is already ${record.status}.` };
+    }
+    record.status = "cancelled";
+    record.finishedAt = Date.now();
+    record.summary = "Rejected before execution.";
+    this.emitUpdate(record);
+    this.emitComplete(record);
+    return { ok: true, message: `Rejected ${taskId}.` };
+  }
+
+  followup(taskId: string, prompt: string, bypassApproval = false): TaskRecord {
     const previous = this.tasks.get(taskId);
     if (!previous) {
       throw new Error(`Unknown task: ${taskId}`);
@@ -168,6 +142,7 @@ export class TaskManager {
       prompt,
       cwd: previous.cwd,
       sessionId: previous.sessionId,
+      bypassApproval,
     });
   }
 
@@ -186,6 +161,9 @@ export class TaskManager {
     const task = this.tasks.get(taskId);
     if (!task) {
       return { ok: false, message: `Task ${taskId} not found.` };
+    }
+    if (task.status === "pending_approval") {
+      return this.rejectTask(taskId);
     }
     if (task.status !== "running") {
       return { ok: false, message: `Task ${taskId} is already ${task.status}.` };
@@ -211,6 +189,85 @@ export class TaskManager {
       child.kill("SIGTERM");
       this.processes.delete(id);
     }
+  }
+
+  private startProcess(record: TaskRecord): void {
+    const adapter = AGENT_ADAPTERS[record.agent];
+    const { command, args } = adapter.buildCommand({
+      agent: record.agent,
+      prompt: record.prompt,
+      cwd: record.cwd,
+      sessionId: record.sessionId,
+      claudePermissionMode: this.options.claudePermissionMode,
+      codexSandboxMode: this.options.codexSandboxMode,
+    });
+
+    let stdout = "";
+    let stderr = "";
+
+    const child = spawn(command, args, {
+      cwd: record.cwd,
+      env: buildChildEnv(),
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+
+    this.processes.set(record.id, child);
+
+    const appendOutput = (chunk: string) => {
+      const combined = record.output + chunk;
+      record.output =
+        combined.length > this.options.maxOutputChars
+          ? combined.slice(-this.options.maxOutputChars)
+          : combined;
+      this.emitUpdate(record);
+    };
+
+    child.stdout?.on("data", (buf: Buffer) => {
+      const text = buf.toString("utf8");
+      stdout += text;
+      appendOutput(text);
+    });
+
+    child.stderr?.on("data", (buf: Buffer) => {
+      const text = buf.toString("utf8");
+      stderr += text;
+      appendOutput(text);
+    });
+
+    child.on("error", (err: Error) => {
+      this.processes.delete(record.id);
+      if (record.status !== "running") return;
+      record.status = "failed";
+      record.finishedAt = Date.now();
+      record.error = err.message;
+      record.summary = `Failed to start ${adapter.label}: ${err.message}`;
+      this.emitUpdate(record);
+      this.emitComplete(record);
+    });
+
+    child.on("close", (code: number | null) => {
+      this.processes.delete(record.id);
+      if (record.status !== "running") return;
+      record.exitCode = code;
+      record.finishedAt = Date.now();
+
+      const parsed = adapter.parseOutput(stdout, stderr);
+      if (parsed.sessionId) {
+        record.sessionId = parsed.sessionId;
+      }
+
+      if (code === 0) {
+        record.status = "completed";
+        record.summary = parsed.summary;
+      } else {
+        record.status = "failed";
+        record.error = stderr.trim() || `Exited with code ${code ?? "unknown"}`;
+        record.summary = parsed.summary || record.error;
+      }
+
+      this.emitUpdate(record);
+      this.emitComplete(record);
+    });
   }
 
   private emitUpdate(task: TaskRecord): void {
