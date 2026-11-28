@@ -442,6 +442,72 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
+    .window-tabs {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tab-btn {
+      padding: 4px 11px;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.06em;
+      text-transform: uppercase;
+      border-radius: 999px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .tab-btn.active {
+      background: rgba(255, 255, 255, 0.07);
+      border-color: var(--border);
+      color: var(--text);
+    }
+
+    .tab-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--emerald);
+      box-shadow: 0 0 8px var(--emerald);
+      display: none;
+    }
+
+    .tab-dot.live { display: inline-block; }
+
+    .pane-body {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+
+    .pane-body.hidden { display: none; }
+
+    .canvas-wrap {
+      flex: 1;
+      position: relative;
+      min-height: 0;
+      display: flex;
+      flex-direction: column;
+      background: #060911;
+    }
+
+    #canvasFrame {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #060911;
+      display: none;
+    }
+
+    #canvasFrame.has-content { display: block; }
+
     .tasks {
       flex: 1;
       overflow-y: auto;
@@ -694,32 +760,58 @@
         <div class="window-bar">
           <div class="window-title">
             <div class="traffic"><span></span><span></span><span></span></div>
-            <span>Coding Agents</span>
+            <div class="window-tabs">
+              <button id="tabAgentsBtn" class="tab-btn active" type="button">Agents</button>
+              <button id="tabCanvasBtn" class="tab-btn" type="button">
+                <span>Canvas</span>
+                <span id="canvasLiveDot" class="tab-dot"></span>
+              </button>
+            </div>
           </div>
-          <span id="taskCount" class="task-count">0 total</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button id="clearCanvasBtn" class="small" style="display:none;" type="button">Clear</button>
+            <span id="taskCount" class="task-count">0 total</span>
+          </div>
         </div>
 
-        <div id="tasks" class="tasks">
-          <div class="empty">
-            No tasks dispatched yet.<br /><br />
-            Drop context in <code>context/</code> and skills in <code>skills/</code>, then talk to dispatch Claude Code, Codex, or Antigravity in parallel.
+        <div id="agentsPaneBody" class="pane-body">
+          <div id="tasks" class="tasks">
+            <div class="empty">
+              No tasks dispatched yet.<br /><br />
+              Drop context in <code>context/</code> and skills in <code>skills/</code>, then talk to dispatch Claude Code, Codex, or Antigravity in parallel.
+            </div>
           </div>
+
+          <form id="manualForm" class="manual-bar">
+            <select id="manualAgent">
+              <option value="claude">Claude Code</option>
+              <option value="codex">OpenAI Codex</option>
+              <option value="agy">Antigravity (agy)</option>
+              <option value="pi">Pi</option>
+              <option value="mock">Mock Agent</option>
+            </select>
+            <select id="manualRepo">
+              <option value="">workspace</option>
+            </select>
+            <input id="manualPrompt" type="text" placeholder="Manual dispatch..." autocomplete="off" />
+            <button type="submit">Run</button>
+          </form>
         </div>
 
-        <form id="manualForm" class="manual-bar">
-          <select id="manualAgent">
-            <option value="claude">Claude Code</option>
-            <option value="codex">OpenAI Codex</option>
-            <option value="agy">Antigravity (agy)</option>
-            <option value="pi">Pi</option>
-            <option value="mock">Mock Agent</option>
-          </select>
-          <select id="manualRepo">
-            <option value="">workspace</option>
-          </select>
-          <input id="manualPrompt" type="text" placeholder="Manual dispatch..." autocomplete="off" />
-          <button type="submit">Run</button>
-        </form>
+        <div id="canvasPaneBody" class="pane-body hidden">
+          <div class="canvas-wrap">
+            <div id="canvasEmpty" class="empty">
+              Live Canvas is empty.<br /><br />
+              Ask the assistant to visualize a Linear board, chart, architecture diagram, or comparison. Anything an agent writes to <code>workspace/.ui/canvas.html</code> renders here in a sandboxed frame.
+            </div>
+            <iframe
+              id="canvasFrame"
+              title="Live Agent Canvas"
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </div>
+        </div>
       </div>
     </aside>
   </main>
@@ -754,6 +846,14 @@
     const manualPrompt = document.getElementById("manualPrompt");
     const linkScreenBtn = document.getElementById("linkScreenBtn");
     const sendFrameBtn = document.getElementById("sendFrameBtn");
+    const tabAgentsBtn = document.getElementById("tabAgentsBtn");
+    const tabCanvasBtn = document.getElementById("tabCanvasBtn");
+    const canvasLiveDot = document.getElementById("canvasLiveDot");
+    const clearCanvasBtn = document.getElementById("clearCanvasBtn");
+    const agentsPaneBody = document.getElementById("agentsPaneBody");
+    const canvasPaneBody = document.getElementById("canvasPaneBody");
+    const canvasEmpty = document.getElementById("canvasEmpty");
+    const canvasFrame = document.getElementById("canvasFrame");
 
     const tasks = new Map();
     let providerConfigs = {
@@ -1137,6 +1237,42 @@
       voiceMode = mode;
       voiceLabel.textContent = labelText;
     }
+
+    function setActiveTab(tab) {
+      const isCanvas = tab === "canvas";
+      tabAgentsBtn.classList.toggle("active", !isCanvas);
+      tabCanvasBtn.classList.toggle("active", isCanvas);
+      agentsPaneBody.classList.toggle("hidden", isCanvas);
+      canvasPaneBody.classList.toggle("hidden", !isCanvas);
+      clearCanvasBtn.style.display = isCanvas && canvasFrame.classList.contains("has-content") ? "inline-block" : "none";
+    }
+
+    function renderCanvas(html, autoSwitch = false) {
+      if (html && html.trim()) {
+        canvasFrame.srcdoc = html;
+        canvasFrame.classList.add("has-content");
+        canvasEmpty.style.display = "none";
+        canvasLiveDot.classList.add("live");
+        if (autoSwitch) {
+          setActiveTab("canvas");
+          triggerShockwave([52, 211, 153]);
+        } else if (tabCanvasBtn.classList.contains("active")) {
+          clearCanvasBtn.style.display = "inline-block";
+        }
+      } else {
+        canvasFrame.srcdoc = "";
+        canvasFrame.classList.remove("has-content");
+        canvasEmpty.style.display = "block";
+        canvasLiveDot.classList.remove("live");
+        clearCanvasBtn.style.display = "none";
+      }
+    }
+
+    tabAgentsBtn.addEventListener("click", () => setActiveTab("agents"));
+    tabCanvasBtn.addEventListener("click", () => setActiveTab("canvas"));
+    clearCanvasBtn.addEventListener("click", () => {
+      ws.send(JSON.stringify({ type: "clear_canvas" }));
+    });
 
     function toggleDemoMode() {
       document.body.classList.toggle("demo-mode");
@@ -1680,6 +1816,14 @@
 
         for (const task of msg.tasks) tasks.set(task.id, task);
         renderTasks();
+        if (msg.canvasHtml) {
+          renderCanvas(msg.canvasHtml, false);
+        }
+        return;
+      }
+
+      if (msg.type === "canvas_update") {
+        renderCanvas(msg.html, Boolean(msg.html));
         return;
       }
 

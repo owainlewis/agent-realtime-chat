@@ -1,6 +1,6 @@
-import { readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, watch } from "node:fs";
 import { type IncomingMessage, type Server, type ServerResponse, createServer } from "node:http";
-import { dirname, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { type WebSocket, WebSocketServer } from "ws";
 import { isAgentName, listAgentAdapters } from "./agents.js";
@@ -160,6 +160,42 @@ export function createAppServer(
     }
   };
 
+  // Watch <workspaceDir>/.ui/canvas.html for live agent-generated HTML visuals.
+  const MAX_CANVAS_BYTES = 256_000;
+  const canvasDir = join(config.workspaceDir, ".ui");
+  const canvasFile = join(canvasDir, "canvas.html");
+  mkdirSync(canvasDir, { recursive: true });
+
+  const readCanvasHtml = (): string | null => {
+    if (!existsSync(canvasFile)) return null;
+    try {
+      const raw = readFileSync(canvasFile, "utf8");
+      if (!raw.trim()) return null;
+      return raw.length > MAX_CANVAS_BYTES ? raw.slice(0, MAX_CANVAS_BYTES) : raw;
+    } catch {
+      return null;
+    }
+  };
+
+  let canvasTimer: ReturnType<typeof setTimeout> | null = null;
+  const canvasWatcher = watch(canvasDir, (_eventType, filename) => {
+    if (filename && filename !== "canvas.html") return;
+    if (canvasTimer) clearTimeout(canvasTimer);
+    canvasTimer = setTimeout(() => {
+      canvasTimer = null;
+      broadcast({
+        type: "canvas_update",
+        html: readCanvasHtml(),
+        updatedAt: Date.now(),
+      });
+    }, 120);
+  });
+
+  server.on("close", () => {
+    if (canvasTimer) clearTimeout(canvasTimer);
+    canvasWatcher.close();
+  });
+
   wss.on("connection", (ws: WebSocket) => {
     let liveBridge: VoiceBridge | null = null;
     const pendingScreenRequests = new Map<
@@ -237,6 +273,7 @@ export function createAppServer(
         })),
       },
       tasks: taskManager.listTasks(),
+      canvasHtml: readCanvasHtml(),
     });
 
     ws.on("message", async (raw: Buffer | string) => {
@@ -327,6 +364,16 @@ export function createAppServer(
           return;
         }
         liveBridge.sendText(msg.text);
+        return;
+      }
+
+      if (msg.type === "clear_canvas") {
+        try {
+          if (existsSync(canvasFile)) rmSync(canvasFile, { force: true });
+        } catch {
+          // Ignore unlink errors.
+        }
+        broadcast({ type: "canvas_update", html: null, updatedAt: Date.now() });
         return;
       }
 
