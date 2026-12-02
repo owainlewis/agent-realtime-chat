@@ -65,7 +65,17 @@ export function agentVersion(name: string): string | undefined {
    - The first line says `Followed REVIEW.md from the default branch at <sha>`.
    - **Obvious:** a Nit titled "Orb spotted" on the doc comment.
    - **Sensible:** an Important finding on `env: process.env`, saying it
-     leaks `GEMINI_API_KEY` and should use `buildAgentEnv()`.
+     leaks `GEMINI_API_KEY` and should use `buildAgentEnv()`. It quotes
+     the REVIEW.md rule as its reason.
+   - **Bonus:** `spawnSync` blocks the server for up to 5 seconds. The
+     review rates that Important because REVIEW.md says anything that
+     breaks a live voice session is Important. Nobody wrote a rule
+     about `spawnSync`. The review got there from the reason.
+   - **Nit cap:** the review lists at most three Nits and says what it
+     dropped to stay under the cap.
+
+   Exact wording changes from run to run. These four should show up
+   each time.
 5. **Clean up.**
    ```
    scripts/review-demo.sh reset
@@ -111,7 +121,7 @@ export function agentVersion(name: string): string | undefined {
 - **Use `medium` or higher.** At `low`, results vary from run to run and
   the review may miss things.
 - **Keep the diff small.** Large diffs can get cut off, and the review
-  then says which files it didn't read. The demo change is 15 lines for
+  then says which files it didn't read. The demo change is 12 lines for
   this reason.
 - **Do a dry run first**, on the same machine and branch.
 - If the "Followed REVIEW.md" line is missing, check `claude --version`,
