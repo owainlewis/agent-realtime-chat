@@ -26,6 +26,7 @@ export interface AppConfig {
   maxConcurrentTasks: number;
   port: number;
   claudePermissionMode: string;
+  claudeModel: string;
   claudeAllowedTools: string[];
   codexSandboxMode: string;
   agyMode: string;
@@ -152,8 +153,7 @@ export function loadConfig(): AppConfig {
     projectRoot,
     defaultVoiceProvider,
     geminiApiKey,
-    geminiLiveModel:
-      process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-2.5-flash-native-audio-preview-12-2025",
+    geminiLiveModel: process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-3.1-flash-live-preview",
     voiceName: process.env.GEMINI_VOICE_NAME?.trim() || "Puck",
     openaiApiKey,
     openaiRealtimeModel: process.env.OPENAI_REALTIME_MODEL?.trim() || "gpt-realtime",
@@ -171,6 +171,7 @@ export function loadConfig(): AppConfig {
     maxConcurrentTasks: 4,
     port: Number.isNaN(portRaw) ? 3000 : portRaw,
     claudePermissionMode: process.env.CLAUDE_PERMISSION_MODE?.trim() || "auto",
+    claudeModel: process.env.CLAUDE_MODEL?.trim() || "haiku",
     claudeAllowedTools: (process.env.CLAUDE_ALLOWED_TOOLS ?? "")
       .split(",")
       .map((item) => item.trim())

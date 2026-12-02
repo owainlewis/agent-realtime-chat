@@ -12,6 +12,7 @@ describe("AGENT_REGISTRY", () => {
       prompt: "--dangerous-flag-looking-prompt",
       cwd: "/tmp/repo",
       claudePermissionMode: "acceptEdits",
+      claudeModel: "haiku",
       codexSandboxMode: "workspace-write",
       agyMode: "accept-edits",
     });
@@ -20,11 +21,23 @@ describe("AGENT_REGISTRY", () => {
       "-p",
       "--output-format",
       "json",
+      "--model",
+      "haiku",
       "--permission-mode",
       "acceptEdits",
       "--",
       "--dangerous-flag-looking-prompt",
     ]);
+
+    const deep = claude.buildCommand({
+      agent: "claude",
+      prompt: "Refactor auth",
+      cwd: "/tmp/repo",
+      claudePermissionMode: "auto",
+      codexSandboxMode: "workspace-write",
+      agyMode: "accept-edits",
+    });
+    assert.equal(deep.args.includes("--model"), false);
 
     const resumed = claude.buildCommand({
       agent: "claude",

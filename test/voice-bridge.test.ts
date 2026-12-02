@@ -5,7 +5,11 @@ import { WebSocketServer } from "ws";
 import { WorkspaceContext } from "../src/context.js";
 import { OpenAIRealtimeBridge, buildOpenAISessionUpdate } from "../src/openai-realtime.js";
 import { TaskManager } from "../src/task-manager.js";
-import { buildVoiceToolSpecs } from "../src/voice-tools.js";
+import {
+  buildVoiceSystemInstruction,
+  buildVoiceToolSpecs,
+  executeVoiceTool,
+} from "../src/voice-tools.js";
 
 describe("Pure 6-tool dispatcher & OpenAIRealtimeBridge", () => {
   it("exposes strictly 6 dispatcher tools with no direct filesystem access", () => {
@@ -23,6 +27,57 @@ describe("Pure 6-tool dispatcher & OpenAIRealtimeBridge", () => {
     assert.ok(dispatchTool?.parameters.properties.agent?.enum?.includes("agy"));
     assert.ok(dispatchTool?.parameters.properties.agent?.enum?.includes("claude"));
     assert.ok(dispatchTool?.parameters.properties.agent?.enum?.includes("codex"));
+  });
+
+  it("preserves concise displayPrompt separately from skill-inlined backend prompt", async () => {
+    const context = new WorkspaceContext({
+      workspaceDir: process.cwd(),
+      allowedRoots: [process.cwd()],
+      reposRoot: null,
+      skillsDirs: [`${process.cwd()}/skills`],
+      contextDirs: [`${process.cwd()}/context`],
+      contextFiles: [],
+    });
+    const taskManager = new TaskManager({
+      workspaceDir: process.cwd(),
+      allowedRoots: [process.cwd()],
+      claudePermissionMode: "acceptEdits",
+      codexSandboxMode: "workspace-write",
+      requireApproval: true,
+      silentAudit: true,
+    });
+
+    const instructions = buildVoiceSystemInstruction(process.cwd(), context, true, true);
+    assert.match(instructions, /NEVER claim a task is queued, running, or pending approval/);
+
+    const result = await executeVoiceTool(
+      "dispatch_agent",
+      { agent: "mock", prompt: "Triage ENG issues", skill: "linear-triage" },
+      {
+        taskManager,
+        workspaceContext: context,
+        onRequestScreenCapture: async () => ({ ok: false, message: "none" }),
+        supportsScreenVision: true,
+      },
+    );
+
+    assert.equal(result.status, "pending_approval");
+    const task = taskManager.getTask(String(result.taskId));
+    assert.equal(task?.displayPrompt, "Triage ENG issues");
+    assert.match(task?.prompt ?? "", /Follow this skill \(linear-triage\)/);
+
+    const listed = (await executeVoiceTool(
+      "list_tasks",
+      {},
+      {
+        taskManager,
+        workspaceContext: context,
+        onRequestScreenCapture: async () => ({ ok: false, message: "none" }),
+        supportsScreenVision: true,
+      },
+    )) as { tasks: { prompt: string }[] };
+    assert.equal(listed.tasks[0]?.prompt, "Triage ENG issues");
+    taskManager.shutdown();
   });
 
   it("builds a GA session.update payload with 24kHz PCM and semantic VAD", () => {

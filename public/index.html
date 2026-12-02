@@ -480,6 +480,64 @@
 
     .tab-dot.live { display: inline-block; }
 
+    .tab-badge {
+      display: none;
+      padding: 1px 6px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 700;
+      background: rgba(251, 191, 36, 0.22);
+      color: var(--amber);
+      border: 1px solid rgba(251, 191, 36, 0.5);
+    }
+
+    .tab-badge.visible { display: inline-block; }
+
+    .approval-bar {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px 14px;
+      border-bottom: 1px solid rgba(251, 191, 36, 0.35);
+      background: rgba(251, 191, 36, 0.08);
+    }
+
+    .approval-bar.visible { display: flex; }
+
+    .approval-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .approval-info {
+      min-width: 0;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .approval-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--amber);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    .approval-text {
+      font-size: 12px;
+      color: var(--text);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
     .pane-body {
       flex: 1;
       display: flex;
@@ -761,7 +819,10 @@
           <div class="window-title">
             <div class="traffic"><span></span><span></span><span></span></div>
             <div class="window-tabs">
-              <button id="tabAgentsBtn" class="tab-btn active" type="button">Agents</button>
+              <button id="tabAgentsBtn" class="tab-btn active" type="button">
+                <span>Agents</span>
+                <span id="agentsPendingBadge" class="tab-badge"></span>
+              </button>
               <button id="tabCanvasBtn" class="tab-btn" type="button">
                 <span>Canvas</span>
                 <span id="canvasLiveDot" class="tab-dot"></span>
@@ -773,6 +834,8 @@
             <span id="taskCount" class="task-count">0 total</span>
           </div>
         </div>
+
+        <div id="approvalBar" class="approval-bar"></div>
 
         <div id="agentsPaneBody" class="pane-body">
           <div id="tasks" class="tasks">
@@ -847,6 +910,8 @@
     const linkScreenBtn = document.getElementById("linkScreenBtn");
     const sendFrameBtn = document.getElementById("sendFrameBtn");
     const tabAgentsBtn = document.getElementById("tabAgentsBtn");
+    const agentsPendingBadge = document.getElementById("agentsPendingBadge");
+    const approvalBar = document.getElementById("approvalBar");
     const tabCanvasBtn = document.getElementById("tabCanvasBtn");
     const canvasLiveDot = document.getElementById("canvasLiveDot");
     const clearCanvasBtn = document.getElementById("clearCanvasBtn");
@@ -860,7 +925,7 @@
       gemini: {
         label: "Gemini Live",
         configured: false,
-        model: "gemini-2.5-flash-native-audio-preview-12-2025",
+        model: "gemini-3.1-flash-live-preview",
         defaultVoice: "Puck",
         voices: ["Puck", "Charon", "Kore", "Fenrir", "Aoede"],
         inputSampleRate: 16000,
@@ -902,7 +967,16 @@
     const shockwaves = [];
 
     const wsProtocol = location.protocol === "https:" ? "wss:" : "ws:";
-    const ws = new WebSocket(`${wsProtocol}//${location.host}/ws`);
+    let ws = null;
+    let wsReconnectTimer = null;
+
+    function sendWs(payload) {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify(payload));
+        return true;
+      }
+      return false;
+    }
 
     // =========================================================================
     // 3D Geodesic / Wireframe Mesh Orb (Calm, Noise-Gated, Studio-Damped 60fps)
@@ -1271,7 +1345,7 @@
     tabAgentsBtn.addEventListener("click", () => setActiveTab("agents"));
     tabCanvasBtn.addEventListener("click", () => setActiveTab("canvas"));
     clearCanvasBtn.addEventListener("click", () => {
-      ws.send(JSON.stringify({ type: "clear_canvas" }));
+      sendWs({ type: "clear_canvas" });
     });
 
     function toggleDemoMode() {
@@ -1317,9 +1391,46 @@
 
     function renderTasks() {
       const list = Array.from(tasks.values()).sort((a, b) => b.startedAt - a.startedAt);
+      const pending = list.filter((t) => t.status === "pending_approval");
       const active = list.filter((t) => t.status === "running" || t.status === "pending_approval").length;
       runningTaskCount = list.filter((t) => t.status === "running").length;
       taskCountEl.textContent = active > 0 ? `${active} active / ${list.length} total` : `${list.length} total`;
+
+      agentsPendingBadge.textContent = pending.length > 0 ? String(pending.length) : "";
+      agentsPendingBadge.classList.toggle("visible", pending.length > 0);
+
+      approvalBar.innerHTML = "";
+      approvalBar.classList.toggle("visible", pending.length > 0);
+      for (const task of pending) {
+        const row = document.createElement("div");
+        row.className = "approval-item";
+
+        const info = document.createElement("div");
+        info.className = "approval-info";
+        const meta = document.createElement("div");
+        meta.className = "approval-meta";
+        meta.textContent = `Approval needed · ${task.id} · ${task.agent}`;
+        const text = document.createElement("div");
+        text.className = "approval-text";
+        text.textContent = task.displayPrompt || task.prompt;
+        info.append(meta, text);
+
+        const btns = document.createElement("div");
+        btns.style.display = "flex";
+        btns.style.gap = "6px";
+        const okBtn = document.createElement("button");
+        okBtn.className = "approve small";
+        okBtn.textContent = "Approve";
+        okBtn.onclick = () => sendWs({ type: "approve_task", taskId: task.id });
+        const noBtn = document.createElement("button");
+        noBtn.className = "danger small";
+        noBtn.textContent = "Reject";
+        noBtn.onclick = () => sendWs({ type: "reject_task", taskId: task.id });
+        btns.append(okBtn, noBtn);
+
+        row.append(info, btns);
+        approvalBar.appendChild(row);
+      }
 
       if (list.length === 0) {
         tasksEl.innerHTML = `<div class="empty">No tasks dispatched yet.<br /><br />Drop context in <code>context/</code> and skills in <code>skills/</code>, then talk to dispatch Claude Code, Codex, or Antigravity in parallel.</div>`;
@@ -1363,19 +1474,19 @@
           const approveBtn = document.createElement("button");
           approveBtn.className = "approve small";
           approveBtn.textContent = "Approve";
-          approveBtn.onclick = () => ws.send(JSON.stringify({ type: "approve_task", taskId: task.id }));
+          approveBtn.onclick = () => sendWs({ type: "approve_task", taskId: task.id });
           actions.appendChild(approveBtn);
 
           const rejectBtn = document.createElement("button");
           rejectBtn.className = "danger small";
           rejectBtn.textContent = "Reject";
-          rejectBtn.onclick = () => ws.send(JSON.stringify({ type: "reject_task", taskId: task.id }));
+          rejectBtn.onclick = () => sendWs({ type: "reject_task", taskId: task.id });
           actions.appendChild(rejectBtn);
         } else if (task.status === "running") {
           const cancelBtn = document.createElement("button");
           cancelBtn.className = "danger small";
           cancelBtn.textContent = "Cancel";
-          cancelBtn.onclick = () => ws.send(JSON.stringify({ type: "cancel_task", taskId: task.id }));
+          cancelBtn.onclick = () => sendWs({ type: "cancel_task", taskId: task.id });
           actions.appendChild(cancelBtn);
         }
 
@@ -1384,7 +1495,7 @@
 
         const promptEl = document.createElement("div");
         promptEl.className = "task-prompt";
-        promptEl.textContent = task.prompt;
+        promptEl.textContent = task.displayPrompt || task.prompt;
         card.appendChild(promptEl);
 
         const cwdEl = document.createElement("div");
@@ -1583,9 +1694,9 @@
         processorOptions: { targetSampleRate },
       });
       worklet.port.onmessage = (event) => {
-        if (!voiceActive || ws.readyState !== WebSocket.OPEN) return;
+        if (!voiceActive) return;
         const data = arrayBufferToBase64(event.data);
-        ws.send(JSON.stringify({ type: "audio", data }));
+        sendWs({ type: "audio", data });
       };
 
       source.connect(micAnalyser);
@@ -1661,25 +1772,25 @@
       const data = captureCurrentFrameJpeg();
       if (!data) {
         if (requestId) {
-          ws.send(JSON.stringify({
+          sendWs({
             type: "screen_frame",
             requestId,
             ok: false,
             message: "Screen is not linked yet. Ask the user to click Link screen in the browser.",
-          }));
+          });
         } else {
           showError("Click Link screen first before sending a snapshot.");
         }
         return;
       }
 
-      ws.send(JSON.stringify({
+      sendWs({
         type: "screen_frame",
         requestId,
         ok: true,
         data,
         ...(requestId ? {} : { text: "Here is a snapshot of my current screen." }),
-      }));
+      });
       flashPill(snapshotPill);
       triggerShockwave([52, 211, 153]);
     }
@@ -1697,11 +1808,11 @@
         toggleVoiceBtn.textContent = "Stop voice";
         toggleVoiceBtn.className = "danger";
         setVoiceMode("connecting", "CONNECTING");
-        ws.send(JSON.stringify({
+        sendWs({
           type: "start_voice",
           provider: providerSelect.value,
           voiceName: voiceSelect.value,
-        }));
+        });
       } catch (err) {
         stopMic();
         showError(`Mic error: ${err.message || err}`);
@@ -1716,7 +1827,7 @@
       setVoiceMode("idle", "IDLE");
       latencyBadge.textContent = "";
       statusDot.className = "dot";
-      ws.send(JSON.stringify({ type: "stop_voice" }));
+      sendWs({ type: "stop_voice" });
     }
 
     toggleVoiceBtn.addEventListener("click", () => {
@@ -1735,7 +1846,7 @@
     });
 
     approvalToggle.addEventListener("change", () => {
-      ws.send(JSON.stringify({ type: "set_require_approval", enabled: approvalToggle.checked }));
+      sendWs({ type: "set_require_approval", enabled: approvalToggle.checked });
     });
 
     linkScreenBtn.addEventListener("click", () => {
@@ -1767,7 +1878,7 @@
       if (!text) return;
       turnRequestTs = performance.now();
       waitingForFirstAudio = true;
-      ws.send(JSON.stringify({ type: "text", text }));
+      sendWs({ type: "text", text });
       textInput.value = "";
     });
 
@@ -1775,16 +1886,16 @@
       e.preventDefault();
       const prompt = manualPrompt.value.trim();
       if (!prompt) return;
-      ws.send(JSON.stringify({
+      sendWs({
         type: "manual_dispatch",
         agent: manualAgent.value,
         cwd: manualRepo.value || undefined,
         prompt,
-      }));
+      });
       manualPrompt.value = "";
     });
 
-    ws.onmessage = (event) => {
+    function handleSocketMessage(event) {
       const msg = JSON.parse(event.data);
 
       if (msg.type === "init") {
@@ -1814,11 +1925,10 @@
           manualRepo.appendChild(opt);
         }
 
+        tasks.clear();
         for (const task of msg.tasks) tasks.set(task.id, task);
         renderTasks();
-        if (msg.canvasHtml) {
-          renderCanvas(msg.canvasHtml, false);
-        }
+        renderCanvas(msg.canvasHtml || null, false);
         return;
       }
 
@@ -1837,6 +1947,7 @@
         if (msg.status === "connecting") {
           setVoiceMode("connecting", "CONNECTING");
         } else if (msg.status === "connected") {
+          clearError();
           setVoiceMode("listening", "LISTENING");
           triggerShockwave([56, 189, 248]);
         } else {
@@ -1889,7 +2000,12 @@
       if (msg.type === "task_update") {
         const prev = tasks.get(msg.task.id);
         tasks.set(msg.task.id, msg.task);
-        if (!prev || (prev.status !== msg.task.status && msg.task.status === "running")) {
+        if (msg.task.status === "pending_approval" && (!prev || prev.status !== "pending_approval")) {
+          triggerShockwave([251, 191, 36]);
+          if (!canvasFrame.classList.contains("has-content")) {
+            setActiveTab("agents");
+          }
+        } else if (!prev || (prev.status !== msg.task.status && msg.task.status === "running")) {
           triggerShockwave([167, 139, 250]);
         }
         renderTasks();
@@ -1899,12 +2015,29 @@
       if (msg.type === "error") {
         showError(msg.message);
       }
-    };
+    }
 
-    ws.onclose = () => {
-      showError("Disconnected from local server. Refresh once restarted.");
-      statusDot.className = "dot";
-    };
+    function connectWs() {
+      if (wsReconnectTimer) {
+        clearTimeout(wsReconnectTimer);
+        wsReconnectTimer = null;
+      }
+      const socket = new WebSocket(`${wsProtocol}//${location.host}/ws`);
+      ws = socket;
+      socket.onopen = () => {
+        clearError();
+      };
+      socket.onmessage = handleSocketMessage;
+      socket.onclose = () => {
+        if (ws !== socket) return;
+        if (voiceActive) stopVoice();
+        statusDot.className = "dot";
+        showError("Reconnecting to local server...");
+        wsReconnectTimer = setTimeout(connectWs, 1500);
+      };
+    }
+
+    connectWs();
   </script>
 </body>
 </html>

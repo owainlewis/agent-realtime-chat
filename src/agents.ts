@@ -9,6 +9,7 @@ export interface AgentRunRequest {
   cwd: string;
   sessionId?: string;
   claudePermissionMode: string;
+  claudeModel?: string;
   claudeAllowedTools?: string[];
   codexSandboxMode: string;
   agyMode: string;
@@ -34,9 +35,14 @@ export interface AgentAdapter {
 }
 
 const SESSION_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const MODEL_NAME_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$/;
 
 export function isValidSessionId(value: string | undefined): value is string {
   return typeof value === "string" && SESSION_ID_PATTERN.test(value);
+}
+
+function isValidModelName(value: string | undefined): value is string {
+  return typeof value === "string" && MODEL_NAME_PATTERN.test(value);
 }
 
 function truncateText(text: string, maxChars = 1800): string {
@@ -161,6 +167,9 @@ const BUILTIN_ADAPTERS: AgentAdapter[] = [
     ],
     buildCommand(req) {
       const args = ["-p", "--output-format", "json"];
+      if (isValidModelName(req.claudeModel)) {
+        args.push("--model", req.claudeModel);
+      }
       if (req.claudePermissionMode) {
         args.push("--permission-mode", req.claudePermissionMode);
       }

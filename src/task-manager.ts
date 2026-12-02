@@ -5,12 +5,16 @@ import { isPathWithinRoots } from "./context.js";
 
 export type TaskStatus = "pending_approval" | "running" | "completed" | "failed" | "cancelled";
 
+export type TaskEffort = "fast" | "deep";
+
 export interface TaskRecord {
   id: string;
   agent: AgentName;
   prompt: string;
+  displayPrompt?: string;
   cwd: string;
   skill?: string;
+  effort?: TaskEffort;
   status: TaskStatus;
   startedAt: number;
   finishedAt?: number;
@@ -25,6 +29,7 @@ export interface TaskManagerOptions {
   workspaceDir: string;
   allowedRoots?: string[];
   claudePermissionMode: string;
+  claudeModel?: string;
   claudeAllowedTools?: string[];
   codexSandboxMode: string;
   agyMode?: string;
@@ -38,8 +43,10 @@ export interface TaskManagerOptions {
 export interface DispatchInput {
   agent: AgentName;
   prompt: string;
+  displayPrompt?: string;
   cwd?: string;
   skill?: string;
+  effort?: TaskEffort;
   sessionId?: string;
   bypassApproval?: boolean;
 }
@@ -76,6 +83,7 @@ export class TaskManager {
     this.options = {
       ...options,
       allowedRoots: options.allowedRoots ?? [options.workspaceDir],
+      claudeModel: options.claudeModel ?? "haiku",
       claudeAllowedTools: options.claudeAllowedTools ?? [],
       agyMode: options.agyMode ?? "accept-edits",
       requireApproval: options.requireApproval ?? false,
@@ -135,8 +143,10 @@ export class TaskManager {
       id,
       agent: adapter.name,
       prompt: input.prompt,
+      displayPrompt: input.displayPrompt,
       cwd,
       skill: input.skill,
+      effort: input.effort ?? "fast",
       status: needsApproval ? "pending_approval" : "running",
       startedAt: Date.now(),
       sessionId: input.sessionId,
@@ -205,8 +215,10 @@ export class TaskManager {
     return this.dispatch({
       agent: previous.agent,
       prompt,
+      displayPrompt: prompt,
       cwd: previous.cwd,
       skill: previous.skill,
+      effort: previous.effort,
       sessionId: previous.sessionId,
       bypassApproval,
     });
@@ -295,6 +307,7 @@ export class TaskManager {
       cwd: record.cwd,
       sessionId: record.sessionId,
       claudePermissionMode: this.options.claudePermissionMode,
+      claudeModel: record.effort === "deep" ? undefined : this.options.claudeModel,
       claudeAllowedTools: this.options.claudeAllowedTools,
       codexSandboxMode: this.options.codexSandboxMode,
       agyMode: this.options.agyMode,
