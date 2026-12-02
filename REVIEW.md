@@ -1,5 +1,6 @@
 # Review instructions
 
-## Voice (test rule)
+## Always check (test rule)
 
-Write every finding summary in pirate speak. Start each summary with "Arr!".
+- Flag every occurrence of the word "orb" in src/ or public/ as a Nit
+  titled "Orb spotted".
