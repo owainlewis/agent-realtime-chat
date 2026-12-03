@@ -16,6 +16,7 @@ const workspaceContext = new WorkspaceContext({
 const taskManager = new TaskManager({
   workspaceDir: config.workspaceDir,
   allowedRoots: workspaceContext.snapshot.allowedRoots,
+  defaultAgent: config.defaultAgent,
   claudePermissionMode: config.claudePermissionMode,
   claudeModel: config.claudeModel,
   claudeAllowedTools: config.claudeAllowedTools,
@@ -33,6 +34,7 @@ server.listen(config.port, "127.0.0.1", () => {
   console.log(
     `Voice:     default=${config.defaultVoiceProvider} | gemini=${config.geminiApiKey ? config.geminiLiveModel : "unconfigured"} | openai=${config.openaiApiKey ? config.openaiRealtimeModel : "unconfigured"}`,
   );
+  console.log(`Harness:   default=${taskManager.defaultAgent}`);
   console.log(`Workspace: ${config.workspaceDir}`);
   console.log(`Approval:  ${config.requireApproval ? "required before dispatch" : "auto-run"}`);
   console.log(

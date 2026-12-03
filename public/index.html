@@ -7,32 +7,92 @@
   <style>
     :root {
       --bg: #03050a;
-      --panel: rgba(12, 16, 27, 0.72);
-      --border: rgba(148, 163, 184, 0.13);
+      --bg-elevated: rgba(11, 16, 28, 0.78);
+      --card-bg: rgba(15, 22, 38, 0.72);
+      --card-bg-hover: rgba(19, 28, 48, 0.88);
+      --border: rgba(148, 163, 184, 0.12);
+      --border-strong: rgba(255, 255, 255, 0.14);
       --text: #f8fafc;
-      --muted: #8b9bb4;
+      --text-soft: #cbd5e1;
+      --muted: #8294b0;
       --cyan: #38bdf8;
       --emerald: #34d399;
       --amber: #fbbf24;
+      --rose: #fb7185;
       --red: #f87171;
       --violet: #a78bfa;
+      --aura-a: rgba(56, 189, 248, 0.11);
+      --aura-b: rgba(139, 92, 246, 0.08);
     }
 
     * { box-sizing: border-box; }
 
-    body {
+    html, body {
       margin: 0;
+      padding: 0;
+      height: 100%;
+    }
+
+    body {
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Inter", "Segoe UI", sans-serif;
-      background:
-        radial-gradient(circle at 32% 48%, rgba(14, 165, 233, 0.07), transparent 52%),
-        radial-gradient(circle at 75% 22%, rgba(139, 92, 246, 0.05), transparent 48%),
-        var(--bg);
+      background: var(--bg);
       color: var(--text);
       height: 100vh;
       overflow: hidden;
       display: flex;
       flex-direction: column;
       -webkit-font-smoothing: antialiased;
+      position: relative;
+    }
+
+    /* Atmospheric studio backdrop + subtle dot grid */
+    .backdrop {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 0;
+      overflow: hidden;
+    }
+
+    .backdrop::before {
+      content: "";
+      position: absolute;
+      inset: -20%;
+      background:
+        radial-gradient(circle at 24% 48%, var(--aura-a), transparent 46%),
+        radial-gradient(circle at 78% 24%, var(--aura-b), transparent 48%),
+        radial-gradient(circle at 65% 86%, rgba(16, 185, 129, 0.06), transparent 45%);
+      transition: opacity 0.6s ease, filter 0.6s ease;
+      animation: auroraDrift 18s ease-in-out infinite alternate;
+    }
+
+    .backdrop::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background-image: radial-gradient(rgba(148, 163, 184, 0.12) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, rgba(0, 0, 0, 0.45), transparent 82%);
+      -webkit-mask-image: radial-gradient(ellipse 85% 80% at 50% 45%, rgba(0, 0, 0, 0.45), transparent 82%);
+    }
+
+    @keyframes auroraDrift {
+      0% { transform: translate3d(0, 0, 0) scale(1); }
+      100% { transform: translate3d(1.8%, -1.5%, 0) scale(1.04); }
+    }
+
+    body[data-mode="listening"] {
+      --aura-a: rgba(56, 189, 248, 0.16);
+      --aura-b: rgba(99, 102, 241, 0.09);
+    }
+
+    body[data-mode="speaking"] {
+      --aura-a: rgba(52, 211, 153, 0.16);
+      --aura-b: rgba(56, 189, 248, 0.1);
+    }
+
+    body[data-working="true"] {
+      --aura-b: rgba(167, 139, 250, 0.16);
     }
 
     body.demo-mode header,
@@ -40,26 +100,44 @@
       display: none;
     }
 
+    /* Top Chrome */
     header {
+      position: relative;
+      z-index: 10;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 12px 22px;
+      padding: 11px 22px;
       border-bottom: 1px solid var(--border);
-      background: rgba(5, 8, 15, 0.74);
-      backdrop-filter: blur(20px);
+      background: rgba(4, 7, 14, 0.72);
+      backdrop-filter: blur(22px);
+      -webkit-backdrop-filter: blur(22px);
       gap: 14px;
       flex-wrap: wrap;
-      z-index: 10;
     }
 
     .brand {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 11px;
       font-weight: 600;
-      font-size: 14px;
-      letter-spacing: -0.01em;
+      font-size: 13.5px;
+      letter-spacing: -0.015em;
+    }
+
+    .brand-mark {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      font-weight: 500;
+      color: var(--muted);
+      padding-left: 10px;
+      border-left: 1px solid var(--border);
+      letter-spacing: 0.01em;
     }
 
     .dot {
@@ -73,61 +151,109 @@
     .dot.connected { background: var(--emerald); box-shadow: 0 0 12px var(--emerald); }
     .dot.connecting { background: var(--amber); box-shadow: 0 0 10px var(--amber); }
 
-    .meta {
+    .header-controls {
       display: flex;
       align-items: center;
       gap: 8px;
-      font-size: 11px;
-      color: var(--muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       flex-wrap: wrap;
     }
 
     .chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
       padding: 4px 10px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .harness-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 6px 3px 11px;
+      border-radius: 999px;
+      background: rgba(167, 139, 250, 0.09);
+      border: 1px solid rgba(167, 139, 250, 0.28);
+      font-size: 11px;
+      color: #ddd6fe;
+    }
+
+    .harness-pill span {
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-size: 10px;
+      font-weight: 600;
+      opacity: 0.8;
+    }
+
+    .harness-pill select {
+      border: none;
+      background: rgba(255, 255, 255, 0.07);
+      padding: 3px 9px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: #ffffff;
+      border-radius: 999px;
     }
 
     .toggle-label {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 6px;
-      padding: 4px 11px;
+      padding: 5px 11px;
       border-radius: 999px;
       background: rgba(255, 255, 255, 0.04);
       border: 1px solid var(--border);
       cursor: pointer;
-      color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, "Inter", sans-serif;
-      font-size: 12px;
+      color: var(--text-soft);
+      font-size: 11.5px;
+      font-weight: 500;
+      user-select: none;
+      transition: border-color 0.2s ease, background 0.2s ease;
     }
 
+    .toggle-label.hands-free {
+      background: rgba(52, 211, 153, 0.11);
+      border-color: rgba(52, 211, 153, 0.35);
+      color: var(--emerald);
+    }
+
+    .toggle-label input {
+      accent-color: var(--emerald);
+      margin: 0;
+    }
+
+    /* Main Spatial Grid */
     main {
+      position: relative;
+      z-index: 1;
       flex: 1;
       display: grid;
-      grid-template-columns: 1.25fr 0.85fr;
+      grid-template-columns: 0.92fr 1.28fr;
       min-height: 0;
-      position: relative;
     }
 
-    /* Vertical / Instagram Reels 9:16 friendly layout */
-    @media (max-width: 900px) {
+    @media (max-width: 980px) {
       body { overflow-y: auto; height: auto; min-height: 100vh; }
       main {
         grid-template-columns: 1fr;
-        grid-template-rows: minmax(440px, 56vh) minmax(300px, auto);
+        grid-template-rows: minmax(430px, 52vh) minmax(420px, auto);
       }
     }
 
+    /* Left: Holographic Voice Core */
     .stage {
       position: relative;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: space-between;
-      padding: 20px 24px 24px;
+      padding: 18px 22px 22px;
       min-height: 0;
       overflow: hidden;
     }
@@ -144,10 +270,10 @@
     .hud-state {
       display: inline-flex;
       align-items: center;
-      gap: 9px;
+      gap: 8px;
       font-size: 11px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      letter-spacing: 0.16em;
+      letter-spacing: 0.14em;
       text-transform: uppercase;
       color: rgba(148, 163, 184, 0.72);
     }
@@ -155,6 +281,35 @@
     .hud-state strong {
       color: var(--text);
       font-weight: 600;
+    }
+
+    .hud-workers {
+      display: none;
+      align-items: center;
+      gap: 6px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: rgba(167, 139, 250, 0.14);
+      border: 1px solid rgba(167, 139, 250, 0.36);
+      color: #ddd6fe;
+      font-size: 10px;
+      letter-spacing: 0.06em;
+    }
+
+    .hud-workers.visible { display: inline-flex; }
+
+    .pulse-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--violet);
+      box-shadow: 0 0 8px var(--violet);
+      animation: pulse 1.4s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.45; transform: scale(0.8); }
     }
 
     .pills {
@@ -165,7 +320,7 @@
 
     .pill {
       display: inline-block;
-      padding: 3px 11px;
+      padding: 3px 10px;
       border-radius: 999px;
       font-size: 10px;
       font-weight: 600;
@@ -193,12 +348,12 @@
     .banner {
       display: none;
       width: 100%;
-      max-width: 560px;
+      max-width: 520px;
       padding: 10px 14px;
       border-radius: 12px;
-      font-size: 13px;
+      font-size: 12.5px;
       background: rgba(248, 113, 113, 0.14);
-      border: 1px solid rgba(248, 113, 113, 0.4);
+      border: 1px solid rgba(248, 113, 113, 0.42);
       color: #fecaca;
       z-index: 4;
       backdrop-filter: blur(12px);
@@ -206,37 +361,101 @@
 
     .banner.visible { display: block; }
 
-    .orb-viewport {
+    .core-viewport {
       position: relative;
       flex: 1;
       width: 100%;
-      min-height: 320px;
+      min-height: 290px;
       display: flex;
+      flex-direction: column;
       align-items: center;
       justify-content: center;
       cursor: pointer;
+      gap: 8px;
     }
 
     #meshCanvas {
-      width: min(100%, 560px);
-      height: min(100%, 560px);
+      width: min(100%, 470px);
+      height: min(100%, 470px);
+      max-height: 460px;
       aspect-ratio: 1 / 1;
       display: block;
     }
 
+    /* Live Floating Caption Pill */
+    .live-caption {
+      max-width: min(92%, 440px);
+      min-height: 24px;
+      padding: 7px 14px;
+      border-radius: 14px;
+      background: rgba(11, 16, 28, 0.64);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      backdrop-filter: blur(16px);
+      color: var(--text-soft);
+      font-size: 12.5px;
+      line-height: 1.4;
+      text-align: center;
+      opacity: 0;
+      transform: translateY(4px);
+      transition: opacity 0.25s ease, transform 0.25s ease;
+      pointer-events: none;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+    .live-caption.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+
+    .live-caption.user {
+      color: #bae6fd;
+      border-color: rgba(56, 189, 248, 0.26);
+    }
+
+    .live-caption.assistant {
+      color: #e2e8f0;
+      border-color: rgba(52, 211, 153, 0.24);
+    }
+
+    /* Bottom Floating Command Dock */
     .dock {
       display: flex;
       align-items: center;
       justify-content: center;
-      gap: 8px;
-      padding: 8px 11px;
+      gap: 5px;
+      padding: 6px 8px;
       border-radius: 999px;
-      background: rgba(12, 16, 28, 0.74);
-      border: 1px solid rgba(255, 255, 255, 0.09);
-      backdrop-filter: blur(22px);
-      box-shadow: 0 16px 48px rgba(0, 0, 0, 0.55);
+      background: rgba(10, 15, 27, 0.8);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      box-shadow:
+        0 18px 50px rgba(0, 0, 0, 0.6),
+        inset 0 1px 0 rgba(255, 255, 255, 0.07);
+      backdrop-filter: blur(24px);
+      -webkit-backdrop-filter: blur(24px);
       z-index: 4;
-      flex-wrap: wrap;
+      flex-wrap: nowrap;
+      max-width: 100%;
+    }
+
+    .dock button,
+    .dock select {
+      padding: 6px 10px;
+      font-size: 11.5px;
+      white-space: nowrap;
+    }
+
+    .dock button.primary {
+      padding: 7px 15px;
+    }
+
+    @media (max-width: 1200px) {
+      .dock {
+        flex-wrap: wrap;
+        border-radius: 20px;
+      }
     }
 
     select, input[type="text"], button {
@@ -248,42 +467,50 @@
     }
 
     select {
-      padding: 8px 12px;
+      padding: 7px 11px;
       font-size: 12px;
       cursor: pointer;
     }
 
     input[type="text"] {
-      border-radius: 10px;
+      border-radius: 11px;
       padding: 9px 12px;
       font-size: 13px;
     }
 
     button {
-      padding: 8px 15px;
+      padding: 7px 14px;
       font-size: 12px;
       font-weight: 600;
       cursor: pointer;
-      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease, filter 0.18s ease;
+      transition: transform 0.12s ease, background 0.18s ease, border-color 0.18s ease, filter 0.18s ease, box-shadow 0.18s ease;
+    }
+
+    button:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.2);
     }
 
     button:active:not(:disabled) { transform: scale(0.97); }
     button:disabled { opacity: 0.35; cursor: not-allowed; }
 
     button.primary {
-      background: linear-gradient(135deg, #0284c7, #2563eb);
+      background: linear-gradient(135deg, #0ea5e9, #2563eb);
       color: #ffffff;
       border-color: rgba(125, 211, 252, 0.55);
-      box-shadow: 0 8px 24px rgba(37, 99, 235, 0.35);
-      padding: 9px 19px;
+      box-shadow: 0 8px 26px rgba(14, 165, 233, 0.36);
+      padding: 8px 18px;
     }
 
-    button.primary:hover:not(:disabled) { filter: brightness(1.1); }
+    button.primary:hover:not(:disabled) {
+      background: linear-gradient(135deg, #38bdf8, #3b82f6);
+      filter: brightness(1.06);
+    }
 
     button.danger {
-      background: rgba(248, 113, 113, 0.16);
+      background: rgba(248, 113, 113, 0.15);
       color: #fca5a5;
-      border-color: rgba(248, 113, 113, 0.45);
+      border-color: rgba(248, 113, 113, 0.42);
     }
 
     button.approve {
@@ -293,24 +520,25 @@
     }
 
     button.ghost-active {
-      background: rgba(52, 211, 153, 0.15);
-      border-color: rgba(52, 211, 153, 0.45);
+      background: rgba(52, 211, 153, 0.14);
+      border-color: rgba(52, 211, 153, 0.42);
       color: var(--emerald);
     }
 
     button.small {
-      padding: 5px 11px;
+      padding: 4px 10px;
       font-size: 11px;
     }
 
+    /* Transcript Drawer */
     .transcript-drawer {
       position: absolute;
       left: 20px;
       right: 20px;
-      bottom: 82px;
-      max-height: 46%;
-      background: rgba(8, 11, 20, 0.92);
-      border: 1px solid var(--border);
+      bottom: 80px;
+      max-height: 48%;
+      background: rgba(7, 11, 20, 0.94);
+      border: 1px solid var(--border-strong);
       border-radius: 18px;
       backdrop-filter: blur(24px);
       display: none;
@@ -318,7 +546,7 @@
       padding: 14px;
       gap: 10px;
       z-index: 6;
-      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.72);
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.78);
     }
 
     .transcript-drawer.open { display: flex; }
@@ -372,35 +600,34 @@
       letter-spacing: 0.08em;
     }
 
-    .composer {
-      display: flex;
-      gap: 8px;
-    }
-
+    .composer { display: flex; gap: 8px; }
     .composer input { flex: 1; }
 
-    /* Right: Floating Glass Agent Tasks Window */
-    .tasks-pane {
-      padding: 18px 20px 18px 6px;
+    /* Right: Live Stage Glass Cockpit */
+    .workspace-pane {
+      padding: 16px 20px 18px 6px;
       display: flex;
       flex-direction: column;
       min-height: 0;
     }
 
-    @media (max-width: 900px) {
-      .tasks-pane { padding: 14px; }
+    @media (max-width: 980px) {
+      .workspace-pane { padding: 14px; }
     }
 
-    .tasks-window {
+    .workspace-window {
       flex: 1;
       display: flex;
       flex-direction: column;
       min-height: 0;
-      background: var(--panel);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-      border-radius: 20px;
-      backdrop-filter: blur(24px);
-      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+      background: var(--bg-elevated);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 22px;
+      backdrop-filter: blur(28px);
+      -webkit-backdrop-filter: blur(28px);
+      box-shadow:
+        0 28px 80px rgba(0, 0, 0, 0.62),
+        inset 0 1px 0 rgba(255, 255, 255, 0.08);
       overflow: hidden;
     }
 
@@ -408,20 +635,16 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 13px 16px;
+      padding: 12px 16px;
       border-bottom: 1px solid var(--border);
       background: rgba(255, 255, 255, 0.02);
+      gap: 10px;
     }
 
-    .window-title {
+    .window-left {
       display: flex;
       align-items: center;
-      gap: 10px;
-      font-size: 11px;
-      font-weight: 600;
-      letter-spacing: 0.1em;
-      text-transform: uppercase;
-      color: #cbd5e1;
+      gap: 12px;
     }
 
     .traffic {
@@ -433,26 +656,24 @@
       width: 9px;
       height: 9px;
       border-radius: 50%;
-      background: rgba(148, 163, 184, 0.24);
-    }
-
-    .task-count {
-      font-size: 11px;
-      color: var(--muted);
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: rgba(148, 163, 184, 0.22);
     }
 
     .window-tabs {
       display: flex;
       align-items: center;
-      gap: 6px;
+      gap: 4px;
+      padding: 3px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid var(--border);
     }
 
     .tab-btn {
-      padding: 4px 11px;
+      padding: 5px 12px;
       font-size: 11px;
       font-weight: 600;
-      letter-spacing: 0.06em;
+      letter-spacing: 0.05em;
       text-transform: uppercase;
       border-radius: 999px;
       border: 1px solid transparent;
@@ -464,9 +685,10 @@
     }
 
     .tab-btn.active {
-      background: rgba(255, 255, 255, 0.07);
-      border-color: var(--border);
+      background: rgba(255, 255, 255, 0.09);
+      border-color: rgba(255, 255, 255, 0.12);
       color: var(--text);
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
     }
 
     .tab-dot {
@@ -493,25 +715,60 @@
 
     .tab-badge.visible { display: inline-block; }
 
-    .approval-bar {
-      display: none;
-      flex-direction: column;
+    .window-right {
+      display: flex;
+      align-items: center;
       gap: 8px;
-      padding: 10px 14px;
-      border-bottom: 1px solid rgba(251, 191, 36, 0.35);
-      background: rgba(251, 191, 36, 0.08);
     }
 
-    .approval-bar.visible { display: flex; }
+    .task-count {
+      font-size: 11px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
 
-    .approval-item {
+    /* Persistent Live Activity & Approval Strip */
+    .activity-strip {
+      display: none;
+      flex-direction: column;
+      gap: 7px;
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(7, 11, 22, 0.72);
+    }
+
+    .activity-strip.visible { display: flex; }
+
+    .activity-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 10px;
+      padding: 8px 12px;
+      border-radius: 12px;
+      background: rgba(16, 23, 40, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      position: relative;
+      overflow: hidden;
     }
 
-    .approval-info {
+    .activity-row.running::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -40%;
+      width: 40%;
+      height: 2px;
+      background: linear-gradient(90deg, transparent, var(--cyan), var(--violet), transparent);
+      animation: scan 1.6s linear infinite;
+    }
+
+    .activity-row.pending_approval {
+      background: rgba(251, 191, 36, 0.08);
+      border-color: rgba(251, 191, 36, 0.42);
+    }
+
+    .activity-main {
       min-width: 0;
       flex: 1;
       display: flex;
@@ -519,19 +776,19 @@
       gap: 2px;
     }
 
-    .approval-meta {
+    .activity-meta {
       display: flex;
       align-items: center;
-      gap: 6px;
-      font-size: 10px;
+      gap: 7px;
+      font-size: 10.5px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      color: var(--amber);
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
+      color: var(--cyan);
     }
 
-    .approval-text {
-      font-size: 12px;
+    .activity-row.pending_approval .activity-meta { color: var(--amber); }
+
+    .activity-prompt {
+      font-size: 12.5px;
       color: var(--text);
       white-space: nowrap;
       overflow: hidden;
@@ -547,6 +804,563 @@
 
     .pane-body.hidden { display: none; }
 
+    /* ===================================================================== */
+    /* Live Cards Board                                                      */
+    /* ===================================================================== */
+    .cards-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      min-height: 0;
+    }
+
+    .cards-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 14px;
+      align-items: start;
+    }
+
+    .live-card {
+      --accent: var(--cyan);
+      --accent-soft: rgba(56, 189, 248, 0.12);
+      --accent-border: rgba(56, 189, 248, 0.28);
+      background: linear-gradient(180deg, rgba(22, 31, 52, 0.78), rgba(11, 16, 28, 0.9));
+      border: 1px solid var(--border);
+      border-top-color: var(--accent-border);
+      border-radius: 18px;
+      padding: 16px 17px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      position: relative;
+      overflow: hidden;
+      box-shadow:
+        0 14px 36px rgba(0, 0, 0, 0.35),
+        inset 0 1px 0 rgba(255, 255, 255, 0.06);
+      animation: cardIn 0.38s cubic-bezier(0.22, 1, 0.36, 1) both;
+      transition: transform 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .live-card:hover {
+      border-color: var(--accent-border);
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.45);
+    }
+
+    .live-card::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 54px;
+      background: linear-gradient(180deg, var(--accent-soft), transparent);
+      opacity: 0.45;
+      pointer-events: none;
+    }
+
+    .live-card[data-accent="emerald"] {
+      --accent: var(--emerald);
+      --accent-soft: rgba(52, 211, 153, 0.12);
+      --accent-border: rgba(52, 211, 153, 0.32);
+    }
+
+    .live-card[data-accent="amber"] {
+      --accent: var(--amber);
+      --accent-soft: rgba(251, 191, 36, 0.13);
+      --accent-border: rgba(251, 191, 36, 0.34);
+    }
+
+    .live-card[data-accent="violet"] {
+      --accent: var(--violet);
+      --accent-soft: rgba(167, 139, 250, 0.14);
+      --accent-border: rgba(167, 139, 250, 0.34);
+    }
+
+    .live-card[data-accent="rose"] {
+      --accent: var(--rose);
+      --accent-soft: rgba(251, 113, 133, 0.14);
+      --accent-border: rgba(251, 113, 133, 0.34);
+    }
+
+    @keyframes cardIn {
+      0% { opacity: 0; transform: translateY(10px) scale(0.985); }
+      100% { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    .card-header {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .card-title-group {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+    }
+
+    .card-kicker {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--accent);
+      font-weight: 600;
+    }
+
+    .card-kicker-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+    }
+
+    .card-title {
+      font-size: 16px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      line-height: 1.25;
+    }
+
+    .card-subtitle {
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .card-dismiss {
+      background: transparent;
+      border: 1px solid transparent;
+      color: var(--muted);
+      width: 26px;
+      height: 26px;
+      padding: 0;
+      border-radius: 50%;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 15px;
+      flex-shrink: 0;
+    }
+
+    .card-dismiss:hover {
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+    }
+
+    .card-body-text {
+      position: relative;
+      z-index: 1;
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--text-soft);
+      white-space: pre-wrap;
+    }
+
+    /* Schedule Timeline Renderer */
+    .schedule-list {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .schedule-row {
+      display: grid;
+      grid-template-columns: 78px 1fr;
+      gap: 11px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.028);
+      border: 1px solid rgba(148, 163, 184, 0.09);
+      align-items: start;
+      transition: background 0.18s ease, border-color 0.18s ease;
+    }
+
+    .schedule-row.next,
+    .schedule-row.now {
+      background: rgba(56, 189, 248, 0.09);
+      border-color: rgba(56, 189, 248, 0.36);
+      box-shadow: 0 0 24px rgba(56, 189, 248, 0.08);
+    }
+
+    .schedule-row.done {
+      opacity: 0.54;
+    }
+
+    .schedule-time {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .schedule-time span.end {
+      font-size: 10.5px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+
+    .schedule-info {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .schedule-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .schedule-title {
+      font-size: 13.5px;
+      font-weight: 600;
+      color: #f8fafc;
+      line-height: 1.3;
+    }
+
+    .schedule-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+    }
+
+    /* Emails Renderer */
+    .email-list {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .email-row {
+      padding: 11px 13px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.028);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      border-left: 3px solid var(--muted);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .email-row.high {
+      border-left-color: var(--rose);
+      background: rgba(251, 113, 133, 0.06);
+      border-color: rgba(251, 113, 133, 0.24);
+      border-left-width: 3px;
+    }
+
+    .email-row.medium {
+      border-left-color: var(--amber);
+      background: rgba(251, 191, 36, 0.05);
+      border-color: rgba(251, 191, 36, 0.22);
+      border-left-width: 3px;
+    }
+
+    .email-row.low {
+      border-left-color: var(--cyan);
+    }
+
+    .email-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .email-from {
+      font-size: 12.5px;
+      font-weight: 650;
+      color: #ffffff;
+    }
+
+    .email-time {
+      font-size: 10.5px;
+      color: var(--muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      flex-shrink: 0;
+    }
+
+    .email-subject {
+      font-size: 13px;
+      font-weight: 550;
+      color: #e2e8f0;
+      line-height: 1.3;
+    }
+
+    .email-snippet {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    /* Metrics Renderer */
+    .metrics-grid {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(115px, 1fr));
+      gap: 9px;
+    }
+
+    .metric-tile {
+      padding: 12px 13px;
+      border-radius: 13px;
+      background: rgba(255, 255, 255, 0.032);
+      border: 1px solid rgba(148, 163, 184, 0.1);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .metric-label {
+      font-size: 10.5px;
+      text-transform: uppercase;
+      letter-spacing: 0.07em;
+      color: var(--muted);
+    }
+
+    .metric-value {
+      font-size: 24px;
+      font-weight: 700;
+      letter-spacing: -0.03em;
+      font-variant-numeric: tabular-nums;
+      color: #ffffff;
+      line-height: 1.1;
+    }
+
+    .metric-delta {
+      font-size: 11px;
+      color: var(--emerald);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Checklist & Note Renderer */
+    .check-list {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .check-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 12px;
+      background: rgba(255, 255, 255, 0.028);
+      border: 1px solid rgba(148, 163, 184, 0.09);
+    }
+
+    .state-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      margin-top: 5px;
+      flex-shrink: 0;
+      background: var(--cyan);
+    }
+
+    .state-dot.ready { background: var(--emerald); box-shadow: 0 0 8px var(--emerald); }
+    .state-dot.in_progress { background: var(--cyan); box-shadow: 0 0 8px var(--cyan); }
+    .state-dot.blocked { background: var(--rose); box-shadow: 0 0 8px var(--rose); }
+    .state-dot.done { background: var(--muted); }
+
+    .check-body {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+
+    .check-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .check-title {
+      font-size: 13px;
+      font-weight: 550;
+      color: #f8fafc;
+      line-height: 1.35;
+    }
+
+    .check-row.done .check-title {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .check-sub {
+      font-size: 12px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .mini-tag {
+      display: inline-flex;
+      align-items: center;
+      padding: 2px 7px;
+      border-radius: 999px;
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      background: rgba(255, 255, 255, 0.06);
+      color: var(--text-soft);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+
+    .mini-tag.accent {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .mini-tag.high {
+      background: rgba(251, 113, 133, 0.16);
+      color: var(--rose);
+      border-color: rgba(251, 113, 133, 0.4);
+    }
+
+    .mini-tag.mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      color: var(--cyan);
+      background: rgba(56, 189, 248, 0.11);
+      border-color: rgba(56, 189, 248, 0.25);
+    }
+
+    /* Card Quick Actions */
+    .card-actions {
+      position: relative;
+      z-index: 1;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding-top: 4px;
+      border-top: 1px solid rgba(148, 163, 184, 0.09);
+    }
+
+    .card-action-btn {
+      padding: 6px 12px;
+      font-size: 11.5px;
+      font-weight: 600;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.055);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      color: #f1f5f9;
+    }
+
+    .card-action-btn:hover {
+      background: var(--accent-soft);
+      border-color: var(--accent-border);
+      color: #ffffff;
+    }
+
+    /* Inspiring Empty Stage with One-Click Live Prompts */
+    .stage-empty {
+      margin: auto;
+      width: 100%;
+      max-width: 520px;
+      padding: 26px 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      gap: 18px;
+    }
+
+    .stage-empty-title {
+      font-size: 18px;
+      font-weight: 650;
+      letter-spacing: -0.02em;
+      color: #f8fafc;
+    }
+
+    .stage-empty-sub {
+      font-size: 13px;
+      line-height: 1.55;
+      color: var(--muted);
+      max-width: 400px;
+    }
+
+    .quick-grid {
+      width: 100%;
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+    }
+
+    @media (max-width: 560px) {
+      .quick-grid { grid-template-columns: 1fr; }
+    }
+
+    .quick-card {
+      text-align: left;
+      padding: 13px 14px;
+      border-radius: 15px;
+      background: rgba(15, 22, 38, 0.68);
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      cursor: pointer;
+      transition: transform 0.16s ease, border-color 0.2s ease, background 0.2s ease;
+    }
+
+    .quick-card:hover {
+      transform: translateY(-2px);
+      background: rgba(20, 30, 52, 0.85);
+      border-color: rgba(56, 189, 248, 0.36);
+    }
+
+    .quick-card-tag {
+      font-size: 10px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--cyan);
+    }
+
+    .quick-card-title {
+      font-size: 13px;
+      font-weight: 600;
+      color: #f8fafc;
+    }
+
+    .quick-card-desc {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    /* Canvas Panel */
     .canvas-wrap {
       flex: 1;
       position: relative;
@@ -566,6 +1380,7 @@
 
     #canvasFrame.has-content { display: block; }
 
+    /* Agents Monitor Panel */
     .tasks {
       flex: 1;
       overflow-y: auto;
@@ -578,7 +1393,7 @@
 
     .empty {
       margin: auto;
-      max-width: 300px;
+      max-width: 320px;
       text-align: center;
       color: var(--muted);
       font-size: 13px;
@@ -595,10 +1410,10 @@
     }
 
     .task-card {
-      background: rgba(15, 21, 35, 0.82);
+      background: rgba(15, 22, 38, 0.8);
       border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 13px 14px;
+      border-radius: 15px;
+      padding: 13px 15px;
       display: flex;
       flex-direction: column;
       gap: 8px;
@@ -632,9 +1447,8 @@
       box-shadow: 0 0 20px rgba(251, 191, 36, 0.08);
     }
 
-    .task-card.completed {
-      border-color: rgba(52, 211, 153, 0.28);
-    }
+    .task-card.completed { border-color: rgba(52, 211, 153, 0.28); }
+    .task-card.failed { border-color: rgba(248, 113, 113, 0.4); }
 
     .task-head {
       display: flex;
@@ -682,6 +1496,12 @@
     .status.failed { background: rgba(248, 113, 113, 0.18); color: var(--red); }
     .status.cancelled { background: rgba(148, 163, 184, 0.18); color: var(--muted); }
 
+    .task-activity {
+      font-size: 11.5px;
+      color: var(--cyan);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
     .task-prompt {
       font-size: 13px;
       font-weight: 500;
@@ -699,21 +1519,17 @@
     }
 
     .task-summary {
-      font-size: 12px;
-      line-height: 1.45;
+      font-size: 12.5px;
+      line-height: 1.5;
       color: #cbd5e1;
-      background: rgba(4, 7, 13, 0.6);
+      background: rgba(4, 7, 13, 0.65);
       border: 1px solid rgba(148, 163, 184, 0.1);
-      border-radius: 9px;
-      padding: 9px 10px;
+      border-radius: 10px;
+      padding: 10px 11px;
       white-space: pre-wrap;
     }
 
-    details {
-      font-size: 11px;
-      color: var(--muted);
-    }
-
+    details { font-size: 11px; color: var(--muted); }
     summary { cursor: pointer; }
 
     pre {
@@ -733,30 +1549,45 @@
       gap: 6px;
       padding: 11px 12px;
       border-top: 1px solid var(--border);
-      background: rgba(5, 8, 15, 0.72);
+      background: rgba(5, 8, 16, 0.78);
     }
 
     .manual-bar select {
-      border-radius: 9px;
-      padding: 7px 8px;
+      border-radius: 10px;
+      padding: 7px 9px;
     }
 
     .manual-bar input { flex: 1; min-width: 0; }
-    .manual-bar button { border-radius: 9px; padding: 8px 13px; }
+    .manual-bar button { border-radius: 10px; padding: 8px 14px; }
   </style>
 </head>
-<body>
+<body data-mode="idle" data-working="false">
+  <div class="backdrop"></div>
+
   <header>
     <div class="brand">
-      <span id="statusDot" class="dot"></span>
-      <span>agent-realtime-chat</span>
+      <div class="brand-mark">
+        <span id="statusDot" class="dot"></span>
+        <span>agent-realtime-chat</span>
+      </div>
+      <span class="brand-sub">Harness-Agnostic Voice Bridge</span>
     </div>
-    <div class="meta">
+    <div class="header-controls">
       <span id="modelChip" class="chip">model: ...</span>
       <span id="contextChip" class="chip">0 repos / 0 skills</span>
-      <label class="toggle-label" title="Require clicking Approve before a voice-dispatched coding agent runs">
+      <div class="harness-pill" title="Default background agent harness used when delegating by voice">
+        <span>Harness</span>
+        <select id="defaultHarnessSelect">
+          <option value="claude">Claude Code</option>
+          <option value="codex">OpenAI Codex</option>
+          <option value="agy">Antigravity (agy)</option>
+          <option value="pi">Pi</option>
+          <option value="mock">Mock Agent</option>
+        </select>
+      </div>
+      <label id="approvalLabel" class="toggle-label" title="Require clicking Approve before voice-dispatched agents run">
         <input id="approvalToggle" type="checkbox" checked />
-        <span>Approve before run</span>
+        <span id="approvalText">Approve before run</span>
       </label>
     </div>
   </header>
@@ -768,6 +1599,10 @@
           <span>VOICE //</span>
           <strong id="voiceLabel">IDLE</strong>
           <span id="latencyBadge" style="opacity:0.75;"></span>
+          <span id="hudWorkers" class="hud-workers">
+            <span class="pulse-dot"></span>
+            <span id="hudWorkersText">1 running</span>
+          </span>
         </div>
         <div class="pills">
           <span id="snapshotPill" class="pill snapshot">Screen Sent</span>
@@ -778,8 +1613,9 @@
 
       <div id="errorBanner" class="banner"></div>
 
-      <div id="orbViewport" class="orb-viewport" title="Click orb to toggle voice">
+      <div id="coreViewport" class="core-viewport" title="Click sphere to toggle voice">
         <canvas id="meshCanvas"></canvas>
+        <div id="liveCaption" class="live-caption"></div>
       </div>
 
       <div id="transcriptDrawer" class="transcript-drawer">
@@ -807,41 +1643,68 @@
           <option value="Fenrir">Fenrir</option>
           <option value="Aoede">Aoede</option>
         </select>
-        <button id="linkScreenBtn">Link screen</button>
+        <button id="linkScreenBtn">Screen</button>
         <button id="sendFrameBtn" disabled>Snapshot</button>
         <button id="transcriptBtn">Transcript</button>
       </div>
     </section>
 
-    <aside class="tasks-pane">
-      <div class="tasks-window">
+    <aside class="workspace-pane">
+      <div class="workspace-window">
         <div class="window-bar">
-          <div class="window-title">
+          <div class="window-left">
             <div class="traffic"><span></span><span></span><span></span></div>
             <div class="window-tabs">
-              <button id="tabAgentsBtn" class="tab-btn active" type="button">
-                <span>Agents</span>
-                <span id="agentsPendingBadge" class="tab-badge"></span>
+              <button id="tabStageBtn" class="tab-btn active" type="button">
+                <span>Live Stage</span>
+                <span id="stageLiveDot" class="tab-dot"></span>
               </button>
               <button id="tabCanvasBtn" class="tab-btn" type="button">
                 <span>Canvas</span>
                 <span id="canvasLiveDot" class="tab-dot"></span>
               </button>
+              <button id="tabAgentsBtn" class="tab-btn" type="button">
+                <span>Agents</span>
+                <span id="agentsPendingBadge" class="tab-badge"></span>
+              </button>
             </div>
           </div>
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div class="window-right">
+            <button id="clearStageBtn" class="small" style="display:none;" type="button">Clear cards</button>
             <button id="clearCanvasBtn" class="small" style="display:none;" type="button">Clear</button>
-            <span id="taskCount" class="task-count">0 total</span>
+            <span id="taskCount" class="task-count">0 tasks</span>
           </div>
         </div>
 
-        <div id="approvalBar" class="approval-bar"></div>
+        <div id="activityStrip" class="activity-strip"></div>
 
-        <div id="agentsPaneBody" class="pane-body">
+        <!-- Tab 1: Realtime Live Cards -->
+        <div id="stagePaneBody" class="pane-body">
+          <div id="cardsScroll" class="cards-scroll"></div>
+        </div>
+
+        <!-- Tab 2: Custom HTML Canvas -->
+        <div id="canvasPaneBody" class="pane-body hidden">
+          <div class="canvas-wrap">
+            <div id="canvasEmpty" class="empty">
+              Custom Canvas is empty.<br /><br />
+              Ask for an architecture diagram, interactive chart, or custom visual. Anything an agent writes to <code>workspace/.ui/canvas.html</code> renders here live.
+            </div>
+            <iframe
+              id="canvasFrame"
+              title="Live Agent Canvas"
+              sandbox="allow-scripts"
+              referrerpolicy="no-referrer"
+            ></iframe>
+          </div>
+        </div>
+
+        <!-- Tab 3: Background Agents Log & Manual Runner -->
+        <div id="agentsPaneBody" class="pane-body hidden">
           <div id="tasks" class="tasks">
             <div class="empty">
-              No tasks dispatched yet.<br /><br />
-              Drop context in <code>context/</code> and skills in <code>skills/</code>, then talk to dispatch Claude Code, Codex, or Antigravity in parallel.
+              No background tasks yet.<br /><br />
+              Talk naturally or run a prompt below to dispatch Claude Code, Codex, Antigravity, or Pi in parallel.
             </div>
           </div>
 
@@ -856,24 +1719,9 @@
             <select id="manualRepo">
               <option value="">workspace</option>
             </select>
-            <input id="manualPrompt" type="text" placeholder="Manual dispatch..." autocomplete="off" />
+            <input id="manualPrompt" type="text" placeholder="Dispatch background task directly..." autocomplete="off" />
             <button type="submit">Run</button>
           </form>
-        </div>
-
-        <div id="canvasPaneBody" class="pane-body hidden">
-          <div class="canvas-wrap">
-            <div id="canvasEmpty" class="empty">
-              Live Canvas is empty.<br /><br />
-              Ask the assistant to visualize a Linear board, chart, architecture diagram, or comparison. Anything an agent writes to <code>workspace/.ui/canvas.html</code> renders here in a sandboxed frame.
-            </div>
-            <iframe
-              id="canvasFrame"
-              title="Live Agent Canvas"
-              sandbox="allow-scripts"
-              referrerpolicy="no-referrer"
-            ></iframe>
-          </div>
         </div>
       </div>
     </aside>
@@ -883,15 +1731,21 @@
     const statusDot = document.getElementById("statusDot");
     const modelChip = document.getElementById("modelChip");
     const contextChip = document.getElementById("contextChip");
+    const defaultHarnessSelect = document.getElementById("defaultHarnessSelect");
     const approvalToggle = document.getElementById("approvalToggle");
+    const approvalLabel = document.getElementById("approvalLabel");
+    const approvalText = document.getElementById("approvalText");
     const voiceLabel = document.getElementById("voiceLabel");
     const latencyBadge = document.getElementById("latencyBadge");
+    const hudWorkers = document.getElementById("hudWorkers");
+    const hudWorkersText = document.getElementById("hudWorkersText");
     const providerSelect = document.getElementById("providerSelect");
     const voiceSelect = document.getElementById("voiceSelect");
     const toggleVoiceBtn = document.getElementById("toggleVoiceBtn");
     const demoModeBtn = document.getElementById("demoModeBtn");
-    const orbViewport = document.getElementById("orbViewport");
+    const coreViewport = document.getElementById("coreViewport");
     const meshCanvas = document.getElementById("meshCanvas");
+    const liveCaption = document.getElementById("liveCaption");
     const interruptPill = document.getElementById("interruptPill");
     const snapshotPill = document.getElementById("snapshotPill");
     const errorBanner = document.getElementById("errorBanner");
@@ -909,18 +1763,25 @@
     const manualPrompt = document.getElementById("manualPrompt");
     const linkScreenBtn = document.getElementById("linkScreenBtn");
     const sendFrameBtn = document.getElementById("sendFrameBtn");
-    const tabAgentsBtn = document.getElementById("tabAgentsBtn");
-    const agentsPendingBadge = document.getElementById("agentsPendingBadge");
-    const approvalBar = document.getElementById("approvalBar");
+    const tabStageBtn = document.getElementById("tabStageBtn");
+    const stageLiveDot = document.getElementById("stageLiveDot");
     const tabCanvasBtn = document.getElementById("tabCanvasBtn");
     const canvasLiveDot = document.getElementById("canvasLiveDot");
+    const tabAgentsBtn = document.getElementById("tabAgentsBtn");
+    const agentsPendingBadge = document.getElementById("agentsPendingBadge");
+    const clearStageBtn = document.getElementById("clearStageBtn");
     const clearCanvasBtn = document.getElementById("clearCanvasBtn");
-    const agentsPaneBody = document.getElementById("agentsPaneBody");
+    const activityStrip = document.getElementById("activityStrip");
+    const stagePaneBody = document.getElementById("stagePaneBody");
     const canvasPaneBody = document.getElementById("canvasPaneBody");
+    const agentsPaneBody = document.getElementById("agentsPaneBody");
+    const cardsScroll = document.getElementById("cardsScroll");
     const canvasEmpty = document.getElementById("canvasEmpty");
     const canvasFrame = document.getElementById("canvasFrame");
 
     const tasks = new Map();
+    let liveCards = [];
+    let activeTab = "stage";
     let providerConfigs = {
       gemini: {
         label: "Gemini Live",
@@ -942,7 +1803,7 @@
       },
     };
     let voiceActive = false;
-    let voiceMode = "idle"; // idle | connecting | listening | speaking
+    let voiceMode = "idle";
     let micStream = null;
     let captureCtx = null;
     let micAnalyser = null;
@@ -960,6 +1821,7 @@
 
     let lastMsgRole = null;
     let lastMsgBodyEl = null;
+    let captionFadeTimer = null;
     let runningTaskCount = 0;
     let turnRequestTs = 0;
     let waitingForFirstAudio = false;
@@ -979,11 +1841,10 @@
     }
 
     // =========================================================================
-    // 3D Geodesic / Wireframe Mesh Orb (Calm, Noise-Gated, Studio-Damped 60fps)
+    // 3D Geodesic Holographic Mesh + Orbital Worker Telemetry (60fps)
     // =========================================================================
     const ctx = meshCanvas.getContext("2d");
 
-    // Build a clean subdivided icosahedron (geodesic mesh) with vertices and unique edges
     function buildGeodesicSphere(subdivisions) {
       const phi = (1 + Math.sqrt(5)) / 2;
       let verts = [
@@ -1005,7 +1866,6 @@
       for (let s = 0; s < subdivisions; s++) {
         const midCache = new Map();
         const nextFaces = [];
-
         const getMid = (a, b) => {
           const key = a < b ? `${a}_${b}` : `${b}_${a}`;
           if (midCache.has(key)) return midCache.get(key);
@@ -1020,7 +1880,6 @@
           midCache.set(key, idx);
           return idx;
         };
-
         for (const [a, b, c] of faces) {
           const ab = getMid(a, b);
           const bc = getMid(b, c);
@@ -1041,14 +1900,10 @@
           }
         }
       }
-
       return { verts, edges };
     }
 
-    // 2 subdivisions -> 162 clean geometric nodes and 480 crisp wireframe edges
     const geodesic = buildGeodesicSphere(2);
-
-    // Subtle secondary latitude/longitude architectural rings inside the geodesic shell
     const LAT_RINGS = 6;
     const LON_RINGS = 10;
 
@@ -1057,9 +1912,7 @@
     let activeMix = 0;
     let agentMix = 0;
 
-    function lerp(a, b, t) {
-      return a + (b - a) * t;
-    }
+    function lerp(a, b, t) { return a + (b - a) * t; }
 
     function lerpColor(c1, c2, t) {
       return [
@@ -1081,17 +1934,13 @@
       return { w, h };
     }
 
-    // Noise-gated voice energy (0..1) so ambient room noise never makes the orb jitter
     function sampleVoiceEnergy(analyser, buf, noiseFloor) {
       if (!analyser || !buf) return 0;
       analyser.getByteFrequencyData(buf);
-      // Focus on human speech band (~150Hz to ~3.4kHz)
       let sum = 0;
       const start = 2;
       const end = Math.min(36, buf.length);
-      for (let i = start; i < end; i++) {
-        sum += buf[i];
-      }
+      for (let i = start; i < end; i++) sum += buf[i];
       const raw = sum / ((end - start) * 255);
       const gated = Math.max(0, raw - noiseFloor) / (1 - noiseFloor);
       return Math.min(1, Math.pow(gated * 2.1, 0.85));
@@ -1101,12 +1950,12 @@
       shockwaves.push({ progress: 0, rgb });
     }
 
-    function drawMeshOrb(nowMs) {
+    function drawMeshSphere(nowMs) {
       const { w, h } = syncCanvasSize();
       const t = nowMs * 0.001;
       const cx = w * 0.5;
       const cy = h * 0.5;
-      const baseR = Math.min(w, h) * 0.34;
+      const baseR = Math.min(w, h) * 0.31;
 
       ctx.clearRect(0, 0, w, h);
 
@@ -1115,88 +1964,100 @@
       const isSpeaking = voiceMode === "speaking" || spkEnergy > 0.04;
       const targetEnergy = isSpeaking ? spkEnergy : micEnergy;
 
-      // Smooth asymmetric damping: responsive attack, calm silky decay (never spasms)
       const rate = targetEnergy > smoothEnergy ? 0.12 : 0.055;
       smoothEnergy += (targetEnergy - smoothEnergy) * rate;
-
       speakMix += ((isSpeaking ? 1 : 0) - speakMix) * 0.06;
       activeMix += ((voiceActive ? 1 : 0) - activeMix) * 0.06;
-      agentMix += ((runningTaskCount > 0 ? 1 : 0) - agentMix) * 0.05;
+      agentMix += ((runningTaskCount > 0 ? 1 : 0) - agentMix) * 0.055;
 
-      // Crisp architectural palettes: Idle (cool slate-indigo), Listening (cyan), Speaking (emerald-aqua)
-      const idleCol = [120, 148, 245];
+      const idleCol = [125, 152, 248];
       const listenCol = [56, 189, 248];
       const speakCol = [52, 211, 153];
       const agentCol = [167, 139, 250];
 
       const baseCol = lerpColor(idleCol, listenCol, activeMix);
       const primary = lerpColor(baseCol, speakCol, speakMix);
-      const accent = agentMix > 0.02 ? lerpColor(primary, agentCol, agentMix * 0.7) : lerpColor(primary, [196, 232, 255], 0.35);
+      const accent = agentMix > 0.02
+        ? lerpColor(primary, agentCol, agentMix * 0.72)
+        : lerpColor(primary, [206, 236, 255], 0.36);
 
       const rgba = (rgb, a) => `rgba(${rgb[0]}, ${rgb[1]}, ${rgb[2]}, ${a})`;
 
-      // 1. Subtle deep core ambient glow
-      const glowR = baseR * (1.42 + smoothEnergy * 0.18);
-      const coreGlow = ctx.createRadialGradient(cx, cy, baseR * 0.05, cx, cy, glowR);
-      coreGlow.addColorStop(0, rgba(primary, 0.18 + smoothEnergy * 0.16));
-      coreGlow.addColorStop(0.55, rgba(accent, 0.05 + smoothEnergy * 0.05));
+      // 1. Deep layered core bloom
+      const glowR = baseR * (1.55 + smoothEnergy * 0.22);
+      const coreGlow = ctx.createRadialGradient(cx, cy, baseR * 0.04, cx, cy, glowR);
+      coreGlow.addColorStop(0, rgba(primary, 0.22 + smoothEnergy * 0.2));
+      coreGlow.addColorStop(0.45, rgba(accent, 0.08 + smoothEnergy * 0.07));
       coreGlow.addColorStop(1, "rgba(3, 5, 10, 0)");
       ctx.fillStyle = coreGlow;
       ctx.beginPath();
       ctx.arc(cx, cy, glowR, 0, Math.PI * 2);
       ctx.fill();
 
-      // 2. Calm 3D rotation matrices
-      const rotY = t * 0.22;
+      // 2. Precision outer calibration halo + live audio waveform ring
+      const haloR = baseR * (1.16 + smoothEnergy * 0.06);
+      ctx.save();
+      ctx.strokeStyle = rgba(primary, 0.1 + activeMix * 0.12 + smoothEnergy * 0.2);
+      ctx.lineWidth = Math.max(1, w * 0.0014);
+      ctx.beginPath();
+      const waveSegs = 96;
+      for (let i = 0; i <= waveSegs; i++) {
+        const a = (i / waveSegs) * Math.PI * 2;
+        const ripple =
+          Math.sin(a * 6 + t * 3.2) * (smoothEnergy * baseR * 0.04) +
+          Math.cos(a * 11 - t * 2.1) * (smoothEnergy * baseR * 0.02);
+        const r = haloR + ripple;
+        const px = cx + Math.cos(a) * r;
+        const py = cy + Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.stroke();
+      ctx.restore();
+
+      // 3. 3D rotation matrices
+      const rotY = t * (0.2 + agentMix * 0.14);
       const rotX = 0.28 + Math.sin(t * 0.19) * 0.12;
       const cosY = Math.cos(rotY);
       const sinY = Math.sin(rotY);
       const cosX = Math.cos(rotX);
       const sinX = Math.sin(rotX);
 
-      const fov = baseR * 3.8;
-      const breath = 1 + Math.sin(t * 1.4) * 0.012 + smoothEnergy * 0.075;
+      const fov = baseR * 3.9;
+      const breath = 1 + Math.sin(t * 1.35) * 0.012 + smoothEnergy * 0.078;
 
       const project = (vx, vy, vz, scaleMult = 1) => {
-        // Gentle, strictly bounded harmonic wave across mesh vertices (max +/- 5%)
-        const wave =
-          Math.sin(vy * 3.8 - t * 2.6 + vx * 1.5) *
-          (0.008 + smoothEnergy * 0.045);
+        const wave = Math.sin(vy * 3.8 - t * 2.6 + vx * 1.5) * (0.008 + smoothEnergy * 0.048);
         const r = baseR * breath * scaleMult * (1 + wave);
-
         const x0 = vx * r;
         const y0 = vy * r;
         const z0 = vz * r;
-
         const x1 = x0 * cosY - z0 * sinY;
         const z1 = x0 * sinY + z0 * cosY;
         const y2 = y0 * cosX - z1 * sinX;
         const z2 = y0 * sinX + z1 * cosX;
-
         const persp = fov / (fov - z2);
         return {
           x: cx + x1 * persp,
           y: cy + y2 * persp,
           z: z2,
           depth: Math.max(0, Math.min(1, (z2 + baseR) / (baseR * 2))),
-          persp,
         };
       };
 
-      // 3. Subtle inner latitude/longitude grid sphere (architectural depth)
       ctx.save();
       ctx.lineWidth = Math.max(0.7, w * 0.0012);
-      ctx.strokeStyle = rgba(primary, 0.07 + smoothEnergy * 0.06);
+      ctx.strokeStyle = rgba(primary, 0.075 + smoothEnergy * 0.06);
 
       for (let lat = 1; lat < LAT_RINGS; lat++) {
         const theta = (lat / LAT_RINGS) * Math.PI - Math.PI * 0.5;
         const y = Math.sin(theta);
         const ringR = Math.cos(theta);
         ctx.beginPath();
-        const segs = 48;
-        for (let i = 0; i <= segs; i++) {
-          const a = (i / segs) * Math.PI * 2;
-          const pt = project(Math.cos(a) * ringR, y, Math.sin(a) * ringR, 0.86);
+        for (let i = 0; i <= 48; i++) {
+          const a = (i / 48) * Math.PI * 2;
+          const pt = project(Math.cos(a) * ringR, y, Math.sin(a) * ringR, 0.85);
           if (i === 0) ctx.moveTo(pt.x, pt.y);
           else ctx.lineTo(pt.x, pt.y);
         }
@@ -1206,75 +2067,77 @@
       for (let lon = 0; lon < LON_RINGS; lon++) {
         const phi = (lon / LON_RINGS) * Math.PI;
         ctx.beginPath();
-        const segs = 48;
-        for (let i = 0; i <= segs; i++) {
-          const a = (i / segs) * Math.PI * 2;
-          const pt = project(
-            Math.sin(a) * Math.cos(phi),
-            Math.cos(a),
-            Math.sin(a) * Math.sin(phi),
-            0.86,
-          );
+        for (let i = 0; i <= 48; i++) {
+          const a = (i / 48) * Math.PI * 2;
+          const pt = project(Math.sin(a) * Math.cos(phi), Math.cos(a), Math.sin(a) * Math.sin(phi), 0.85);
           if (i === 0) ctx.moveTo(pt.x, pt.y);
           else ctx.lineTo(pt.x, pt.y);
         }
         ctx.stroke();
       }
 
-      // 4. Project all geodesic mesh vertices
       const projected = geodesic.verts.map(([vx, vy, vz]) => project(vx, vy, vz, 1));
-
-      // Draw geodesic wireframe edges with smooth depth-based opacity (back faint, front crisp)
       const baseLineW = Math.max(0.8, w * 0.0015);
       for (const [u, v] of geodesic.edges) {
         const p1 = projected[u];
         const p2 = projected[v];
         const avgDepth = (p1.depth + p2.depth) * 0.5;
-        const alpha = 0.04 + Math.pow(avgDepth, 1.8) * (0.34 + smoothEnergy * 0.34);
-
-        ctx.strokeStyle = rgba(avgDepth > 0.65 ? primary : accent, alpha);
-        ctx.lineWidth = baseLineW * (0.65 + avgDepth * 0.65);
+        const alpha = 0.045 + Math.pow(avgDepth, 1.75) * (0.36 + smoothEnergy * 0.36);
+        ctx.strokeStyle = rgba(avgDepth > 0.62 ? primary : accent, alpha);
+        ctx.lineWidth = baseLineW * (0.65 + avgDepth * 0.68);
         ctx.beginPath();
         ctx.moveTo(p1.x, p1.y);
         ctx.lineTo(p2.x, p2.y);
         ctx.stroke();
       }
 
-      // 5. Crisp glowing mesh vertex nodes (brighter on the front hemisphere)
       for (const p of projected) {
-        const nodeAlpha = 0.08 + Math.pow(p.depth, 2.0) * (0.62 + smoothEnergy * 0.35);
-        const nodeR = (0.9 + p.depth * 1.45 + smoothEnergy * 0.6) * (w / 700 + 0.45);
-
-        ctx.fillStyle = rgba(p.depth > 0.72 ? [236, 248, 255] : primary, nodeAlpha);
+        const nodeAlpha = 0.08 + Math.pow(p.depth, 2.0) * (0.64 + smoothEnergy * 0.34);
+        const nodeR = (0.9 + p.depth * 1.45 + smoothEnergy * 0.65) * (w / 700 + 0.45);
+        ctx.fillStyle = rgba(p.depth > 0.72 ? [240, 250, 255] : primary, nodeAlpha);
         ctx.beginPath();
         ctx.arc(p.x, p.y, nodeR, 0, Math.PI * 2);
         ctx.fill();
       }
 
-      // 6. Clean outer precision orbit ring when background agents are active
+      // 4. Dual orbital telemetry rings + glowing satellites for running background workers
       if (agentMix > 0.02) {
-        const ringR = baseR * (1.22 + smoothEnergy * 0.05);
+        const ringR = baseR * (1.28 + smoothEnergy * 0.04);
         ctx.save();
         ctx.translate(cx, cy);
-        ctx.rotate(t * 0.45);
-        ctx.strokeStyle = rgba(agentCol, agentMix * 0.48);
+        ctx.rotate(t * 0.5);
+        ctx.strokeStyle = rgba(agentCol, agentMix * 0.52);
         ctx.lineWidth = Math.max(1.2, w * 0.0022);
-        ctx.setLineDash([baseR * 0.25, baseR * 0.2]);
+        ctx.setLineDash([baseR * 0.24, baseR * 0.18]);
         ctx.beginPath();
         ctx.arc(0, 0, ringR, 0, Math.PI * 2);
         ctx.stroke();
         ctx.restore();
+
+        const workerCount = Math.max(1, Math.min(4, runningTaskCount));
+        for (let i = 0; i < workerCount; i++) {
+          const ang = t * 1.05 + (i * Math.PI * 2) / workerCount;
+          const sx = cx + Math.cos(ang) * ringR;
+          const sy = cy + Math.sin(ang) * ringR;
+          const satGlow = ctx.createRadialGradient(sx, sy, 1, sx, sy, baseR * 0.09);
+          satGlow.addColorStop(0, rgba([236, 224, 255], agentMix * 0.95));
+          satGlow.addColorStop(1, rgba(agentCol, 0));
+          ctx.fillStyle = satGlow;
+          ctx.beginPath();
+          ctx.arc(sx, sy, baseR * 0.09, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
 
-      // 7. Clean radial shockwave on barge-in interruption or task dispatch
+      // 5. Radial shockwaves
       for (let i = shockwaves.length - 1; i >= 0; i--) {
         const sw = shockwaves[i];
-        sw.progress += 0.03;
+        sw.progress += 0.028;
         if (sw.progress >= 1) {
           shockwaves.splice(i, 1);
           continue;
         }
-        const r = baseR * (0.98 + sw.progress * 0.65);
+        const r = baseR * (0.98 + sw.progress * 0.72);
         const alpha = (1 - sw.progress) * 0.72;
         ctx.strokeStyle = rgba(sw.rgb, alpha);
         ctx.lineWidth = Math.max(1.5, (1 - sw.progress) * w * 0.0045);
@@ -1284,10 +2147,10 @@
       }
 
       ctx.restore();
-      requestAnimationFrame(drawMeshOrb);
+      requestAnimationFrame(drawMeshSphere);
     }
 
-    requestAnimationFrame(drawMeshOrb);
+    requestAnimationFrame(drawMeshSphere);
 
     // =========================================================================
     // UI Helpers
@@ -1310,40 +2173,59 @@
     function setVoiceMode(mode, labelText) {
       voiceMode = mode;
       voiceLabel.textContent = labelText;
+      document.body.dataset.mode = mode;
+    }
+
+    function syncApprovalBadge() {
+      const req = approvalToggle.checked;
+      approvalLabel.classList.toggle("hands-free", !req);
+      approvalText.textContent = req ? "Approve before run" : "Hands-free mode";
+    }
+
+    function updateCaption(role, text, append = false) {
+      if (!text) return;
+      if (append && liveCaption.dataset.role === role) {
+        liveCaption.textContent = `${liveCaption.textContent}${text}`.slice(-220);
+      } else {
+        liveCaption.dataset.role = role;
+        liveCaption.textContent = text.slice(-220);
+      }
+      liveCaption.className = `live-caption visible ${role}`;
+      if (captionFadeTimer) clearTimeout(captionFadeTimer);
+      captionFadeTimer = setTimeout(() => {
+        liveCaption.classList.remove("visible");
+      }, 9000);
+    }
+
+    function formatRelativeTime(ts) {
+      const diffSec = Math.max(0, Math.round((Date.now() - ts) / 1000));
+      if (diffSec < 10) return "just now";
+      if (diffSec < 60) return `${diffSec}s ago`;
+      const mins = Math.floor(diffSec / 60);
+      if (mins < 60) return `${mins}m ago`;
+      return `${Math.floor(mins / 60)}h ago`;
     }
 
     function setActiveTab(tab) {
-      const isCanvas = tab === "canvas";
-      tabAgentsBtn.classList.toggle("active", !isCanvas);
-      tabCanvasBtn.classList.toggle("active", isCanvas);
-      agentsPaneBody.classList.toggle("hidden", isCanvas);
-      canvasPaneBody.classList.toggle("hidden", !isCanvas);
-      clearCanvasBtn.style.display = isCanvas && canvasFrame.classList.contains("has-content") ? "inline-block" : "none";
+      activeTab = tab;
+      tabStageBtn.classList.toggle("active", tab === "stage");
+      tabCanvasBtn.classList.toggle("active", tab === "canvas");
+      tabAgentsBtn.classList.toggle("active", tab === "agents");
+      stagePaneBody.classList.toggle("hidden", tab !== "stage");
+      canvasPaneBody.classList.toggle("hidden", tab !== "canvas");
+      agentsPaneBody.classList.toggle("hidden", tab !== "agents");
+      clearStageBtn.style.display = tab === "stage" && liveCards.length > 0 ? "inline-block" : "none";
+      clearCanvasBtn.style.display = tab === "canvas" && canvasFrame.classList.contains("has-content") ? "inline-block" : "none";
     }
 
-    function renderCanvas(html, autoSwitch = false) {
-      if (html && html.trim()) {
-        canvasFrame.srcdoc = html;
-        canvasFrame.classList.add("has-content");
-        canvasEmpty.style.display = "none";
-        canvasLiveDot.classList.add("live");
-        if (autoSwitch) {
-          setActiveTab("canvas");
-          triggerShockwave([52, 211, 153]);
-        } else if (tabCanvasBtn.classList.contains("active")) {
-          clearCanvasBtn.style.display = "inline-block";
-        }
-      } else {
-        canvasFrame.srcdoc = "";
-        canvasFrame.classList.remove("has-content");
-        canvasEmpty.style.display = "block";
-        canvasLiveDot.classList.remove("live");
-        clearCanvasBtn.style.display = "none";
-      }
-    }
-
-    tabAgentsBtn.addEventListener("click", () => setActiveTab("agents"));
+    tabStageBtn.addEventListener("click", () => setActiveTab("stage"));
     tabCanvasBtn.addEventListener("click", () => setActiveTab("canvas"));
+    tabAgentsBtn.addEventListener("click", () => setActiveTab("agents"));
+
+    clearStageBtn.addEventListener("click", () => {
+      sendWs({ type: "clear_cards" });
+    });
+
     clearCanvasBtn.addEventListener("click", () => {
       sendWs({ type: "clear_canvas" });
     });
@@ -1357,16 +2239,388 @@
 
     demoModeBtn.addEventListener("click", toggleDemoMode);
     window.addEventListener("keydown", (e) => {
-      if (e.key.toLowerCase() === "f" && document.activeElement?.tagName !== "INPUT") {
+      const tag = document.activeElement?.tagName;
+      if (e.key.toLowerCase() === "f" && tag !== "INPUT" && tag !== "TEXTAREA" && tag !== "SELECT") {
         toggleDemoMode();
       }
     });
 
+    // =========================================================================
+    // Live Stage Cards Renderer (100% safe DOM construction via textContent)
+    // =========================================================================
+    const QUICK_STARTERS = [
+      {
+        tag: "Calendar",
+        title: "Check my calendar today",
+        desc: "Pull today's events, highlight what's next, and render a live timeline.",
+        skill: "calendar-check",
+        prompt: "Check my Google Calendar for today and update the live schedule card.",
+      },
+      {
+        tag: "Email Triage",
+        title: "Any emails I should reply to?",
+        desc: "Scan recent inbox messages for real humans waiting on a response.",
+        skill: "email-triage",
+        prompt: "Check my recent Gmail inbox for any emails I should reply to and update the live emails card.",
+      },
+      {
+        tag: "Daily Briefing",
+        title: "Run my morning briefing",
+        desc: "Combine schedule, urgent replies, and key metrics onto the Live Stage.",
+        skill: "daily-briefing",
+        prompt: "Run my daily briefing across Google Calendar and Gmail and populate the live cards.",
+      },
+      {
+        tag: "Linear",
+        title: "Triage open Linear issues",
+        desc: "Surface ready, in-progress, and blocked issues as an actionable checklist.",
+        skill: "linear-triage",
+        prompt: "Triage my open Linear issues and publish a prioritized checklist card.",
+      },
+    ];
+
+    function dispatchQuickTask(prompt, skill, agent) {
+      sendWs({
+        type: "manual_dispatch",
+        agent: agent || defaultHarnessSelect.value,
+        skill: skill || undefined,
+        prompt,
+      });
+      triggerShockwave([167, 139, 250]);
+    }
+
+    function renderLiveCards(cards, animatePop = false) {
+      liveCards = Array.isArray(cards) ? cards : [];
+      stageLiveDot.classList.toggle("live", liveCards.length > 0);
+      clearStageBtn.style.display = activeTab === "stage" && liveCards.length > 0 ? "inline-block" : "none";
+
+      if (animatePop && liveCards.length > 0) {
+        triggerShockwave([52, 211, 153]);
+        setActiveTab("stage");
+      }
+
+      cardsScroll.textContent = "";
+
+      if (liveCards.length === 0) {
+        const empty = document.createElement("div");
+        empty.className = "stage-empty";
+
+        const title = document.createElement("div");
+        title.className = "stage-empty-title";
+        title.textContent = "Live Stage ready";
+
+        const sub = document.createElement("div");
+        sub.className = "stage-empty-sub";
+        sub.textContent =
+          "Ask by voice or trigger any background workflow below. Any harness (Claude Code, Codex, Antigravity, Pi) updates this stage with live cards in real time.";
+
+        const grid = document.createElement("div");
+        grid.className = "quick-grid";
+
+        for (const item of QUICK_STARTERS) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className = "quick-card";
+          btn.onclick = () => dispatchQuickTask(item.prompt, item.skill);
+
+          const tag = document.createElement("div");
+          tag.className = "quick-card-tag";
+          tag.textContent = item.tag;
+          const t = document.createElement("div");
+          t.className = "quick-card-title";
+          t.textContent = item.title;
+          const d = document.createElement("div");
+          d.className = "quick-card-desc";
+          d.textContent = item.desc;
+
+          btn.append(tag, t, d);
+          grid.appendChild(btn);
+        }
+
+        empty.append(title, sub, grid);
+        cardsScroll.appendChild(empty);
+        return;
+      }
+
+      const grid = document.createElement("div");
+      grid.className = "cards-grid";
+
+      liveCards.forEach((card, idx) => {
+        const el = document.createElement("article");
+        el.className = "live-card";
+        el.dataset.accent = card.accent || "cyan";
+        el.style.animationDelay = `${Math.min(idx * 45, 180)}ms`;
+
+        const head = document.createElement("div");
+        head.className = "card-header";
+
+        const titleGroup = document.createElement("div");
+        titleGroup.className = "card-title-group";
+
+        const kicker = document.createElement("div");
+        kicker.className = "card-kicker";
+        const kDot = document.createElement("span");
+        kDot.className = "card-kicker-dot";
+        const kText = document.createElement("span");
+        const sourceLabel = card.source || card.kind;
+        kText.textContent = `${sourceLabel} · ${formatRelativeTime(card.updatedAt || Date.now())}`;
+        kicker.append(kDot, kText);
+
+        const title = document.createElement("div");
+        title.className = "card-title";
+        title.textContent = card.title;
+        titleGroup.append(kicker, title);
+
+        if (card.subtitle) {
+          const sub = document.createElement("div");
+          sub.className = "card-subtitle";
+          sub.textContent = card.subtitle;
+          titleGroup.appendChild(sub);
+        }
+
+        const dismiss = document.createElement("button");
+        dismiss.type = "button";
+        dismiss.className = "card-dismiss";
+        dismiss.title = "Dismiss card";
+        dismiss.textContent = "×";
+        dismiss.onclick = () => sendWs({ type: "dismiss_card", cardId: card.id });
+
+        head.append(titleGroup, dismiss);
+        el.appendChild(head);
+
+        if (card.body) {
+          const bodyEl = document.createElement("div");
+          bodyEl.className = "card-body-text";
+          bodyEl.textContent = card.body;
+          el.appendChild(bodyEl);
+        }
+
+        const items = Array.isArray(card.items) ? card.items : [];
+        if (items.length > 0) {
+          if (card.kind === "schedule") {
+            const list = document.createElement("div");
+            list.className = "schedule-list";
+            for (const item of items) {
+              const row = document.createElement("div");
+              const status = (item.status || "upcoming").toLowerCase();
+              row.className = `schedule-row ${status}`;
+
+              const timeCol = document.createElement("div");
+              timeCol.className = "schedule-time";
+              const startSpan = document.createElement("span");
+              startSpan.textContent = item.time || "TBD";
+              timeCol.appendChild(startSpan);
+              if (item.endTime) {
+                const endSpan = document.createElement("span");
+                endSpan.className = "end";
+                endSpan.textContent = item.endTime;
+                timeCol.appendChild(endSpan);
+              }
+
+              const info = document.createElement("div");
+              info.className = "schedule-info";
+              const tRow = document.createElement("div");
+              tRow.className = "schedule-title-row";
+              const tEl = document.createElement("div");
+              tEl.className = "schedule-title";
+              tEl.textContent = item.title || "Untitled event";
+              tRow.appendChild(tEl);
+
+              const badgeText =
+                status === "now" ? "NOW" : status === "next" ? "NEXT" : item.tag || "";
+              if (badgeText) {
+                const tag = document.createElement("span");
+                tag.className = `mini-tag ${status === "now" || status === "next" ? "accent" : ""}`;
+                tag.textContent = badgeText;
+                tRow.appendChild(tag);
+              }
+              info.appendChild(tRow);
+
+              const metaText = [item.meta, item.subtitle].filter(Boolean).join(" · ");
+              if (metaText) {
+                const mEl = document.createElement("div");
+                mEl.className = "schedule-meta";
+                mEl.textContent = metaText;
+                info.appendChild(mEl);
+              }
+
+              row.append(timeCol, info);
+              list.appendChild(row);
+            }
+            el.appendChild(list);
+          } else if (card.kind === "emails") {
+            const list = document.createElement("div");
+            list.className = "email-list";
+            for (const item of items) {
+              const urgency = (item.urgency || "medium").toLowerCase();
+              const row = document.createElement("div");
+              row.className = `email-row ${urgency}`;
+
+              const top = document.createElement("div");
+              top.className = "email-top";
+              const from = document.createElement("div");
+              from.className = "email-from";
+              from.textContent = item.from || item.title || "Unknown sender";
+              const rightMeta = document.createElement("div");
+              rightMeta.style.display = "flex";
+              rightMeta.style.alignItems = "center";
+              rightMeta.style.gap = "6px";
+              if (item.tag) {
+                const tag = document.createElement("span");
+                tag.className = `mini-tag ${urgency === "high" ? "high" : "accent"}`;
+                tag.textContent = item.tag;
+                rightMeta.appendChild(tag);
+              }
+              if (item.time) {
+                const tm = document.createElement("span");
+                tm.className = "email-time";
+                tm.textContent = item.time;
+                rightMeta.appendChild(tm);
+              }
+              top.append(from, rightMeta);
+              row.appendChild(top);
+
+              if (item.subject) {
+                const subj = document.createElement("div");
+                subj.className = "email-subject";
+                subj.textContent = item.subject;
+                row.appendChild(subj);
+              }
+              const snip = item.snippet || item.subtitle;
+              if (snip) {
+                const sn = document.createElement("div");
+                sn.className = "email-snippet";
+                sn.textContent = snip;
+                row.appendChild(sn);
+              }
+              list.appendChild(row);
+            }
+            el.appendChild(list);
+          } else if (card.kind === "metrics") {
+            const mGrid = document.createElement("div");
+            mGrid.className = "metrics-grid";
+            for (const item of items) {
+              const tile = document.createElement("div");
+              tile.className = "metric-tile";
+              const lbl = document.createElement("div");
+              lbl.className = "metric-label";
+              lbl.textContent = item.label || item.title || "Metric";
+              const val = document.createElement("div");
+              val.className = "metric-value";
+              val.textContent = item.value || "—";
+              tile.append(lbl, val);
+              if (item.delta) {
+                const d = document.createElement("div");
+                d.className = "metric-delta";
+                d.textContent = item.delta;
+                tile.appendChild(d);
+              }
+              mGrid.appendChild(tile);
+            }
+            el.appendChild(mGrid);
+          } else {
+            const list = document.createElement("div");
+            list.className = "check-list";
+            for (const item of items) {
+              const row = document.createElement("div");
+              const status = (item.status || (item.done ? "done" : "ready")).toLowerCase();
+              row.className = `check-row ${item.done || status === "done" ? "done" : ""}`;
+
+              const dot = document.createElement("span");
+              dot.className = `state-dot ${status}`;
+
+              const body = document.createElement("div");
+              body.className = "check-body";
+              const cHead = document.createElement("div");
+              cHead.className = "check-head";
+              const cTitle = document.createElement("div");
+              cTitle.className = "check-title";
+              cTitle.textContent = item.title || item.subject || item.label || "";
+              cHead.appendChild(cTitle);
+
+              const badgeWrap = document.createElement("div");
+              badgeWrap.style.display = "flex";
+              badgeWrap.style.gap = "5px";
+              if (item.meta) {
+                const idTag = document.createElement("span");
+                idTag.className = "mini-tag mono";
+                idTag.textContent = item.meta;
+                badgeWrap.appendChild(idTag);
+              }
+              if (item.tag) {
+                const tTag = document.createElement("span");
+                tTag.className = "mini-tag";
+                tTag.textContent = item.tag;
+                badgeWrap.appendChild(tTag);
+              }
+              if (badgeWrap.childElementCount > 0) cHead.appendChild(badgeWrap);
+              body.appendChild(cHead);
+
+              const subText = item.snippet || item.subtitle;
+              if (subText) {
+                const subEl = document.createElement("div");
+                subEl.className = "check-sub";
+                subEl.textContent = subText;
+                body.appendChild(subEl);
+              }
+
+              row.append(dot, body);
+              list.appendChild(row);
+            }
+            el.appendChild(list);
+          }
+        }
+
+        const actions = Array.isArray(card.actions) ? card.actions : [];
+        if (actions.length > 0) {
+          const footer = document.createElement("div");
+          footer.className = "card-actions";
+          for (const action of actions) {
+            const aBtn = document.createElement("button");
+            aBtn.type = "button";
+            aBtn.className = "card-action-btn";
+            aBtn.textContent = action.label;
+            aBtn.onclick = () => dispatchQuickTask(action.prompt, action.skill, action.agent);
+            footer.appendChild(aBtn);
+          }
+          el.appendChild(footer);
+        }
+
+        grid.appendChild(el);
+      });
+
+      cardsScroll.appendChild(grid);
+    }
+
+    function renderCanvas(html, autoSwitch = false) {
+      if (html && html.trim()) {
+        canvasFrame.srcdoc = html;
+        canvasFrame.classList.add("has-content");
+        canvasEmpty.style.display = "none";
+        canvasLiveDot.classList.add("live");
+        if (autoSwitch) {
+          setActiveTab("canvas");
+          triggerShockwave([52, 211, 153]);
+        } else if (activeTab === "canvas") {
+          clearCanvasBtn.style.display = "inline-block";
+        }
+      } else {
+        canvasFrame.srcdoc = "";
+        canvasFrame.classList.remove("has-content");
+        canvasEmpty.style.display = "block";
+        canvasLiveDot.classList.remove("live");
+        clearCanvasBtn.style.display = "none";
+      }
+    }
+
+    // =========================================================================
+    // Transcript & Task Monitor
+    // =========================================================================
     function appendTranscript(role, text) {
       if (!text) return;
-
       if (lastMsgRole === role && lastMsgBodyEl) {
         lastMsgBodyEl.textContent += text;
+        updateCaption(role, text, true);
       } else {
         const wrapper = document.createElement("div");
         wrapper.className = `msg ${role}`;
@@ -1375,11 +2629,11 @@
         label.textContent = role === "user" ? "You" : "Assistant";
         const body = document.createElement("div");
         body.textContent = text;
-        wrapper.appendChild(label);
-        wrapper.appendChild(body);
+        wrapper.append(label, body);
         transcriptEl.appendChild(wrapper);
         lastMsgRole = role;
         lastMsgBodyEl = body;
+        updateCaption(role, text, false);
       }
       transcriptEl.scrollTop = transcriptEl.scrollHeight;
     }
@@ -1389,55 +2643,86 @@
       lastMsgBodyEl = null;
     }
 
+    function formatElapsed(startedAt, finishedAt) {
+      const ms = Math.max(0, (finishedAt || Date.now()) - startedAt);
+      const sec = ms / 1000;
+      return sec < 10 ? `${sec.toFixed(1)}s` : `${Math.round(sec)}s`;
+    }
+
     function renderTasks() {
       const list = Array.from(tasks.values()).sort((a, b) => b.startedAt - a.startedAt);
       const pending = list.filter((t) => t.status === "pending_approval");
-      const active = list.filter((t) => t.status === "running" || t.status === "pending_approval").length;
-      runningTaskCount = list.filter((t) => t.status === "running").length;
-      taskCountEl.textContent = active > 0 ? `${active} active / ${list.length} total` : `${list.length} total`;
+      const running = list.filter((t) => t.status === "running");
+      const active = pending.length + running.length;
+
+      runningTaskCount = running.length;
+      document.body.dataset.working = runningTaskCount > 0 ? "true" : "false";
+      hudWorkers.classList.toggle("visible", runningTaskCount > 0);
+      hudWorkersText.textContent = runningTaskCount === 1 ? "1 agent active" : `${runningTaskCount} agents active`;
+      taskCountEl.textContent = active > 0 ? `${active} active · ${list.length} total` : `${list.length} tasks`;
 
       agentsPendingBadge.textContent = pending.length > 0 ? String(pending.length) : "";
       agentsPendingBadge.classList.toggle("visible", pending.length > 0);
 
-      approvalBar.innerHTML = "";
-      approvalBar.classList.toggle("visible", pending.length > 0);
-      for (const task of pending) {
-        const row = document.createElement("div");
-        row.className = "approval-item";
+      // Persistent top strip for pending approvals + live running telemetry
+      activityStrip.textContent = "";
+      const stripItems = [...pending, ...running];
+      activityStrip.classList.toggle("visible", stripItems.length > 0);
 
-        const info = document.createElement("div");
-        info.className = "approval-info";
+      for (const task of stripItems) {
+        const row = document.createElement("div");
+        row.className = `activity-row ${task.status}`;
+
+        const main = document.createElement("div");
+        main.className = "activity-main";
         const meta = document.createElement("div");
-        meta.className = "approval-meta";
-        meta.textContent = `Approval needed · ${task.id} · ${task.agent}`;
+        meta.className = "activity-meta";
+        const statusText =
+          task.status === "pending_approval"
+            ? `APPROVAL NEEDED · ${task.agent.toUpperCase()} · ${task.id}`
+            : `${task.agent.toUpperCase()} · ${task.activity || "Working…"} · ${formatElapsed(task.startedAt)}`;
+        meta.textContent = statusText;
         const text = document.createElement("div");
-        text.className = "approval-text";
+        text.className = "activity-prompt";
         text.textContent = task.displayPrompt || task.prompt;
-        info.append(meta, text);
+        main.append(meta, text);
 
         const btns = document.createElement("div");
         btns.style.display = "flex";
         btns.style.gap = "6px";
-        const okBtn = document.createElement("button");
-        okBtn.className = "approve small";
-        okBtn.textContent = "Approve";
-        okBtn.onclick = () => sendWs({ type: "approve_task", taskId: task.id });
-        const noBtn = document.createElement("button");
-        noBtn.className = "danger small";
-        noBtn.textContent = "Reject";
-        noBtn.onclick = () => sendWs({ type: "reject_task", taskId: task.id });
-        btns.append(okBtn, noBtn);
+        if (task.status === "pending_approval") {
+          const okBtn = document.createElement("button");
+          okBtn.className = "approve small";
+          okBtn.textContent = "Approve";
+          okBtn.onclick = () => sendWs({ type: "approve_task", taskId: task.id });
+          const noBtn = document.createElement("button");
+          noBtn.className = "danger small";
+          noBtn.textContent = "Reject";
+          noBtn.onclick = () => sendWs({ type: "reject_task", taskId: task.id });
+          btns.append(okBtn, noBtn);
+        } else {
+          const cancelBtn = document.createElement("button");
+          cancelBtn.className = "danger small";
+          cancelBtn.textContent = "Stop";
+          cancelBtn.onclick = () => sendWs({ type: "cancel_task", taskId: task.id });
+          btns.appendChild(cancelBtn);
+        }
 
-        row.append(info, btns);
-        approvalBar.appendChild(row);
+        row.append(main, btns);
+        activityStrip.appendChild(row);
       }
 
       if (list.length === 0) {
-        tasksEl.innerHTML = `<div class="empty">No tasks dispatched yet.<br /><br />Drop context in <code>context/</code> and skills in <code>skills/</code>, then talk to dispatch Claude Code, Codex, or Antigravity in parallel.</div>`;
+        tasksEl.textContent = "";
+        const empty = document.createElement("div");
+        empty.className = "empty";
+        empty.textContent =
+          "No background tasks yet. Talk naturally or dispatch a prompt below to run Claude Code, Codex, Antigravity, or Pi in parallel.";
+        tasksEl.appendChild(empty);
         return;
       }
 
-      tasksEl.innerHTML = "";
+      tasksEl.textContent = "";
       for (const task of list) {
         const card = document.createElement("div");
         card.className = `task-card ${task.status}`;
@@ -1456,8 +2741,11 @@
         const statusSpan = document.createElement("span");
         statusSpan.className = `status ${task.status}`;
         statusSpan.textContent = task.status === "pending_approval" ? "needs approval" : task.status;
+        const elapsedSpan = document.createElement("span");
+        elapsedSpan.style.color = "var(--muted)";
+        elapsedSpan.textContent = formatElapsed(task.startedAt, task.finishedAt);
 
-        badges.append(idSpan, agentSpan, statusSpan);
+        badges.append(idSpan, agentSpan, statusSpan, elapsedSpan);
         if (task.skill) {
           const skillSpan = document.createElement("span");
           skillSpan.className = "chip";
@@ -1475,13 +2763,11 @@
           approveBtn.className = "approve small";
           approveBtn.textContent = "Approve";
           approveBtn.onclick = () => sendWs({ type: "approve_task", taskId: task.id });
-          actions.appendChild(approveBtn);
-
           const rejectBtn = document.createElement("button");
           rejectBtn.className = "danger small";
           rejectBtn.textContent = "Reject";
           rejectBtn.onclick = () => sendWs({ type: "reject_task", taskId: task.id });
-          actions.appendChild(rejectBtn);
+          actions.append(approveBtn, rejectBtn);
         } else if (task.status === "running") {
           const cancelBtn = document.createElement("button");
           cancelBtn.className = "danger small";
@@ -1492,6 +2778,13 @@
 
         head.appendChild(actions);
         card.appendChild(head);
+
+        if (task.status === "running" && task.activity) {
+          const actEl = document.createElement("div");
+          actEl.className = "task-activity";
+          actEl.textContent = `▸ ${task.activity}`;
+          card.appendChild(actEl);
+        }
 
         const promptEl = document.createElement("div");
         promptEl.className = "task-prompt";
@@ -1513,17 +2806,21 @@
         if (task.output) {
           const details = document.createElement("details");
           const summary = document.createElement("summary");
-          summary.textContent = `Raw output (${task.output.length} chars)`;
+          summary.textContent = `Raw stream (${task.output.length} chars)`;
           const pre = document.createElement("pre");
           pre.textContent = task.output.slice(-4000);
-          details.appendChild(summary);
-          details.appendChild(pre);
+          details.append(summary, pre);
           card.appendChild(details);
         }
 
         tasksEl.appendChild(card);
       }
     }
+
+    // Tick elapsed timers once per second while any background task is running
+    setInterval(() => {
+      if (runningTaskCount > 0) renderTasks();
+    }, 1000);
 
     // =========================================================================
     // Smooth Audio I/O (100ms averaged capture + 80ms jitter-buffered playback)
@@ -1541,9 +2838,7 @@
     function base64ToInt16Array(base64) {
       const binary = atob(base64);
       const bytes = new Uint8Array(binary.length);
-      for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-      }
+      for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
       return new Int16Array(bytes.buffer);
     }
 
@@ -1556,9 +2851,7 @@
         speakerAnalyser.connect(playCtx.destination);
         speakerFreqData = new Uint8Array(speakerAnalyser.frequencyBinCount);
       }
-      if (playCtx.state === "suspended") {
-        void playCtx.resume();
-      }
+      if (playCtx.state === "suspended") void playCtx.resume();
     }
 
     function stopPlayback() {
@@ -1567,9 +2860,7 @@
       }
       activeSources.clear();
       nextPlayTime = 0;
-      if (voiceActive) {
-        setVoiceMode("listening", "LISTENING");
-      }
+      if (voiceActive) setVoiceMode("listening", "LISTENING");
     }
 
     function playPcm24k(base64) {
@@ -1578,9 +2869,7 @@
       if (pcm.length === 0) return;
 
       const float32 = new Float32Array(pcm.length);
-      for (let i = 0; i < pcm.length; i++) {
-        float32[i] = pcm[i] / 32768;
-      }
+      for (let i = 0; i < pcm.length; i++) float32[i] = pcm[i] / 32768;
 
       const buffer = playCtx.createBuffer(1, float32.length, 24000);
       buffer.getChannelData(0).set(float32);
@@ -1590,9 +2879,7 @@
       source.connect(speakerAnalyser);
 
       const now = playCtx.currentTime;
-      if (nextPlayTime < now + 0.005) {
-        nextPlayTime = now + 0.08;
-      }
+      if (nextPlayTime < now + 0.005) nextPlayTime = now + 0.08;
       source.start(nextPlayTime);
       nextPlayTime += buffer.duration;
 
@@ -1652,7 +2939,7 @@
     function syncProviderUI() {
       const cfg = getSelectedProviderConfig();
       modelChip.textContent = `${cfg.label}: ${cfg.model}`;
-      voiceSelect.innerHTML = "";
+      voiceSelect.textContent = "";
       for (const voice of cfg.voices) {
         const opt = document.createElement("option");
         opt.value = voice;
@@ -1695,8 +2982,7 @@
       });
       worklet.port.onmessage = (event) => {
         if (!voiceActive) return;
-        const data = arrayBufferToBase64(event.data);
-        sendWs({ type: "audio", data });
+        sendWs({ type: "audio", data: arrayBufferToBase64(event.data) });
       };
 
       source.connect(micAnalyser);
@@ -1735,7 +3021,7 @@
         const track = screenStream.getVideoTracks()[0];
         if (track) track.onended = () => unlinkScreen();
 
-        linkScreenBtn.textContent = "Screen linked";
+        linkScreenBtn.textContent = "Screen on";
         linkScreenBtn.classList.add("ghost-active");
         sendFrameBtn.disabled = false;
       } catch (err) {
@@ -1749,17 +3035,14 @@
         screenStream = null;
       }
       screenVideo = null;
-      linkScreenBtn.textContent = "Link screen";
+      linkScreenBtn.textContent = "Screen";
       linkScreenBtn.classList.remove("ghost-active");
       sendFrameBtn.disabled = true;
     }
 
     function captureCurrentFrameJpeg() {
-      if (!screenVideo || screenVideo.videoWidth === 0 || screenVideo.videoHeight === 0) {
-        return null;
-      }
-      const maxWidth = 1024;
-      const scale = Math.min(1, maxWidth / screenVideo.videoWidth);
+      if (!screenVideo || screenVideo.videoWidth === 0 || screenVideo.videoHeight === 0) return null;
+      const scale = Math.min(1, 1024 / screenVideo.videoWidth);
       snapCanvas.width = Math.round(screenVideo.videoWidth * scale);
       snapCanvas.height = Math.round(screenVideo.videoHeight * scale);
       const snapCtx = snapCanvas.getContext("2d");
@@ -1835,7 +3118,7 @@
       else void startVoice();
     });
 
-    orbViewport.addEventListener("click", () => {
+    coreViewport.addEventListener("click", () => {
       if (voiceActive) stopVoice();
       else void startVoice();
     });
@@ -1845,7 +3128,14 @@
       syncProviderUI();
     });
 
+    defaultHarnessSelect.addEventListener("change", () => {
+      const agent = defaultHarnessSelect.value;
+      manualAgent.value = agent;
+      sendWs({ type: "set_default_agent", agent });
+    });
+
     approvalToggle.addEventListener("change", () => {
+      syncApprovalBadge();
       sendWs({ type: "set_require_approval", enabled: approvalToggle.checked });
     });
 
@@ -1899,26 +3189,37 @@
       const msg = JSON.parse(event.data);
 
       if (msg.type === "init") {
-        if (msg.config.providers) {
-          providerConfigs = msg.config.providers;
-        }
+        if (msg.config.providers) providerConfigs = msg.config.providers;
         providerSelect.value = msg.config.defaultVoiceProvider || "gemini";
         syncProviderUI();
         contextChip.textContent = `${msg.config.repos.length} repos / ${msg.config.skills.length} skills`;
         approvalToggle.checked = Boolean(msg.config.requireApproval);
+        syncApprovalBadge();
 
         if (Array.isArray(msg.config.agents) && msg.config.agents.length > 0) {
-          manualAgent.innerHTML = "";
+          manualAgent.textContent = "";
+          defaultHarnessSelect.textContent = "";
           for (const agent of msg.config.agents) {
-            const opt = document.createElement("option");
-            opt.value = agent.name;
-            opt.textContent = agent.label || agent.name;
-            manualAgent.appendChild(opt);
+            for (const sel of [manualAgent, defaultHarnessSelect]) {
+              const opt = document.createElement("option");
+              opt.value = agent.name;
+              opt.textContent = agent.label || agent.name;
+              sel.appendChild(opt);
+            }
           }
         }
+        if (msg.config.defaultAgent) {
+          defaultHarnessSelect.value = msg.config.defaultAgent;
+          manualAgent.value = msg.config.defaultAgent;
+        }
 
-        manualRepo.innerHTML = `<option value="">workspace</option>`;
+        manualRepo.textContent = "";
+        const defaultOpt = document.createElement("option");
+        defaultOpt.value = "";
+        defaultOpt.textContent = "workspace";
+        manualRepo.appendChild(defaultOpt);
         for (const repo of msg.config.repos) {
+          if (repo.toLowerCase() === "workspace") continue;
           const opt = document.createElement("option");
           opt.value = repo;
           opt.textContent = repo;
@@ -1928,7 +3229,13 @@
         tasks.clear();
         for (const task of msg.tasks) tasks.set(task.id, task);
         renderTasks();
+        renderLiveCards(msg.cards || [], false);
         renderCanvas(msg.canvasHtml || null, false);
+        return;
+      }
+
+      if (msg.type === "cards_update") {
+        renderLiveCards(msg.cards || [], Array.isArray(msg.cards) && msg.cards.length > 0);
         return;
       }
 
@@ -1939,6 +3246,13 @@
 
       if (msg.type === "approval_mode") {
         approvalToggle.checked = Boolean(msg.enabled);
+        syncApprovalBadge();
+        return;
+      }
+
+      if (msg.type === "default_agent" && msg.agent) {
+        defaultHarnessSelect.value = msg.agent;
+        manualAgent.value = msg.agent;
         return;
       }
 
@@ -1964,9 +3278,7 @@
       if (msg.type === "audio") {
         if (waitingForFirstAudio && turnRequestTs > 0) {
           const ms = Math.round(performance.now() - turnRequestTs);
-          if (ms > 0 && ms < 15000) {
-            latencyBadge.textContent = `· ${ms}ms`;
-          }
+          if (ms > 0 && ms < 15000) latencyBadge.textContent = `· ${ms}ms`;
           waitingForFirstAudio = false;
         }
         playPcm24k(msg.data);
@@ -2002,9 +3314,6 @@
         tasks.set(msg.task.id, msg.task);
         if (msg.task.status === "pending_approval" && (!prev || prev.status !== "pending_approval")) {
           triggerShockwave([251, 191, 36]);
-          if (!canvasFrame.classList.contains("has-content")) {
-            setActiveTab("agents");
-          }
         } else if (!prev || (prev.status !== msg.task.status && msg.task.status === "running")) {
           triggerShockwave([167, 139, 250]);
         }
@@ -2024,9 +3333,7 @@
       }
       const socket = new WebSocket(`${wsProtocol}//${location.host}/ws`);
       ws = socket;
-      socket.onopen = () => {
-        clearError();
-      };
+      socket.onopen = () => { clearError(); };
       socket.onmessage = handleSocketMessage;
       socket.onclose = () => {
         if (ws !== socket) return;

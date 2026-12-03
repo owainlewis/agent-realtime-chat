@@ -7,6 +7,7 @@ export type VoiceProviderName = "gemini" | "openai";
 export interface AppConfig {
   projectRoot: string;
   defaultVoiceProvider: VoiceProviderName;
+  defaultAgent: string;
   geminiApiKey: string;
   geminiLiveModel: string;
   voiceName: string;
@@ -152,6 +153,7 @@ export function loadConfig(): AppConfig {
   return {
     projectRoot,
     defaultVoiceProvider,
+    defaultAgent: process.env.DEFAULT_AGENT?.trim().toLowerCase() || "claude",
     geminiApiKey,
     geminiLiveModel: process.env.GEMINI_LIVE_MODEL?.trim() || "gemini-3.1-flash-live-preview",
     voiceName: process.env.GEMINI_VOICE_NAME?.trim() || "Puck",
@@ -177,7 +179,7 @@ export function loadConfig(): AppConfig {
       .map((item) => item.trim())
       .filter(Boolean),
     codexSandboxMode: process.env.CODEX_SANDBOX_MODE?.trim() || "workspace-write",
-    agyMode: process.env.AGY_MODE?.trim() || "accept-edits",
+    agyMode: process.env.AGY_MODE?.trim() ?? "",
   };
 }
 

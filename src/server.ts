@@ -9,7 +9,8 @@ import type { WorkspaceContext } from "./context.js";
 import { GeminiLiveBridge } from "./gemini-live.js";
 import { OpenAIRealtimeBridge } from "./openai-realtime.js";
 import type { TaskManager } from "./task-manager.js";
-import type { VoiceBridge, VoiceBridgeCallbacks } from "./voice-tools.js";
+import { LiveCardStore } from "./ui-cards.js";
+import { type VoiceBridge, type VoiceBridgeCallbacks, buildBackendPrompt } from "./voice-tools.js";
 
 const CURRENT_DIR = dirname(fileURLToPath(import.meta.url));
 const PUBLIC_INDEX_PATH = resolve(CURRENT_DIR, "../public/index.html");
@@ -19,8 +20,10 @@ interface ClientMessage {
   data?: string;
   text?: string;
   taskId?: string;
+  cardId?: string;
   agent?: string;
   prompt?: string;
+  skill?: string;
   cwd?: string;
   provider?: string;
   voiceName?: string;
@@ -90,6 +93,12 @@ export function createAppServer(
   taskManager: TaskManager,
   workspaceContext: WorkspaceContext,
 ): Server {
+  const MAX_CANVAS_BYTES = 256_000;
+  const uiDir = join(config.workspaceDir, ".ui");
+  const canvasFile = join(uiDir, "canvas.html");
+  mkdirSync(uiDir, { recursive: true });
+  const cardStore = new LiveCardStore(uiDir);
+
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     if (!isAllowedHost(req.headers.host, config.port)) {
       res.writeHead(403, { "Content-Type": "text/plain" });
@@ -116,6 +125,7 @@ export function createAppServer(
         JSON.stringify({
           ok: true,
           defaultVoiceProvider: config.defaultVoiceProvider,
+          defaultAgent: taskManager.defaultAgent,
           providers: {
             gemini: {
               configured: Boolean(config.geminiApiKey),
@@ -136,6 +146,7 @@ export function createAppServer(
           requireApproval: taskManager.requireApproval,
           repoCount: workspaceContext.snapshot.repos.length,
           skillCount: workspaceContext.snapshot.skills.length,
+          cardCount: cardStore.listCards().length,
           agents: listAgentAdapters().map((a) => a.name),
         }),
       );
@@ -160,12 +171,6 @@ export function createAppServer(
     }
   };
 
-  // Watch <workspaceDir>/.ui/canvas.html for live agent-generated HTML visuals.
-  const MAX_CANVAS_BYTES = 256_000;
-  const canvasDir = join(config.workspaceDir, ".ui");
-  const canvasFile = join(canvasDir, "canvas.html");
-  mkdirSync(canvasDir, { recursive: true });
-
   const readCanvasHtml = (): string | null => {
     if (!existsSync(canvasFile)) return null;
     try {
@@ -178,7 +183,7 @@ export function createAppServer(
   };
 
   let canvasTimer: ReturnType<typeof setTimeout> | null = null;
-  const canvasWatcher = watch(canvasDir, (_eventType, filename) => {
+  const canvasWatcher = watch(uiDir, (_eventType, filename) => {
     if (filename && filename !== "canvas.html") return;
     if (canvasTimer) clearTimeout(canvasTimer);
     canvasTimer = setTimeout(() => {
@@ -191,9 +196,18 @@ export function createAppServer(
     }, 120);
   });
 
+  cardStore.watch((cards) => {
+    broadcast({
+      type: "cards_update",
+      cards,
+      updatedAt: Date.now(),
+    });
+  });
+
   server.on("close", () => {
     if (canvasTimer) clearTimeout(canvasTimer);
     canvasWatcher.close();
+    cardStore.close();
   });
 
   wss.on("connection", (ws: WebSocket) => {
@@ -232,6 +246,7 @@ export function createAppServer(
       type: "init",
       config: {
         defaultVoiceProvider: config.defaultVoiceProvider,
+        defaultAgent: taskManager.defaultAgent,
         providers: {
           gemini: {
             label: "Gemini Live",
@@ -273,6 +288,7 @@ export function createAppServer(
         })),
       },
       tasks: taskManager.listTasks(),
+      cards: cardStore.listCards(),
       canvasHtml: readCanvasHtml(),
     });
 
@@ -377,9 +393,28 @@ export function createAppServer(
         return;
       }
 
+      if (msg.type === "dismiss_card" && typeof msg.cardId === "string") {
+        cardStore.removeCard(msg.cardId);
+        broadcast({ type: "cards_update", cards: cardStore.listCards(), updatedAt: Date.now() });
+        return;
+      }
+
+      if (msg.type === "clear_cards") {
+        cardStore.clearCards();
+        broadcast({ type: "cards_update", cards: [], updatedAt: Date.now() });
+        return;
+      }
+
       if (msg.type === "set_require_approval" && typeof msg.enabled === "boolean") {
         taskManager.setRequireApproval(msg.enabled);
         broadcast({ type: "approval_mode", enabled: taskManager.requireApproval });
+        return;
+      }
+
+      if (msg.type === "set_default_agent" && typeof msg.agent === "string") {
+        if (taskManager.setDefaultAgent(msg.agent)) {
+          broadcast({ type: "default_agent", agent: taskManager.defaultAgent });
+        }
         return;
       }
 
@@ -408,17 +443,28 @@ export function createAppServer(
       }
 
       if (msg.type === "manual_dispatch" && typeof msg.prompt === "string") {
-        const agent = msg.agent && isAgentName(msg.agent) ? msg.agent : "claude";
+        const rawPrompt = msg.prompt.trim();
+        if (!rawPrompt) return;
+        const agent =
+          msg.agent && isAgentName(msg.agent) ? msg.agent.toLowerCase() : taskManager.defaultAgent;
         const resolvedRepo = workspaceContext.resolveRepoDir(msg.cwd);
         if (!resolvedRepo.ok) {
           sendJson(ws, { type: "error", message: resolvedRepo.error });
           return;
         }
+        const { prompt, resolvedSkill } = buildBackendPrompt(
+          rawPrompt,
+          workspaceContext,
+          typeof msg.skill === "string" ? msg.skill : undefined,
+        );
         try {
           taskManager.dispatch({
             agent,
-            prompt: msg.prompt,
+            prompt,
+            displayPrompt: rawPrompt,
             cwd: resolvedRepo.path,
+            skill: resolvedSkill,
+            bypassApproval: true,
           });
         } catch (err) {
           const message = err instanceof Error ? err.message : String(err);

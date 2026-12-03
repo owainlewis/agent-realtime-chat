@@ -1,5 +1,6 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { type AgentName, getAgentAdapter, resolveWorkingDir } from "./agents.js";
+import { join } from "node:path";
+import { type AgentName, getAgentAdapter, isAgentName, resolveWorkingDir } from "./agents.js";
 import { buildAgentEnv } from "./config.js";
 import { isPathWithinRoots } from "./context.js";
 
@@ -16,6 +17,7 @@ export interface TaskRecord {
   skill?: string;
   effort?: TaskEffort;
   status: TaskStatus;
+  activity?: string;
   startedAt: number;
   finishedAt?: number;
   exitCode?: number | null;
@@ -28,6 +30,8 @@ export interface TaskRecord {
 export interface TaskManagerOptions {
   workspaceDir: string;
   allowedRoots?: string[];
+  uiDir?: string;
+  defaultAgent?: string;
   claudePermissionMode: string;
   claudeModel?: string;
   claudeAllowedTools?: string[];
@@ -53,7 +57,7 @@ export interface DispatchInput {
 
 type TaskListener = (task: TaskRecord) => void;
 
-const MAX_STREAM_CAPTURE_CHARS = 64_000;
+const MAX_STREAM_CAPTURE_CHARS = 256_000;
 const SIGKILL_GRACE_MS = 5_000;
 
 function killProcessGroup(child: ChildProcess, signal: NodeJS.Signals): void {
@@ -83,9 +87,12 @@ export class TaskManager {
     this.options = {
       ...options,
       allowedRoots: options.allowedRoots ?? [options.workspaceDir],
+      uiDir: options.uiDir ?? join(options.workspaceDir, ".ui"),
+      defaultAgent:
+        options.defaultAgent && isAgentName(options.defaultAgent) ? options.defaultAgent : "claude",
       claudeModel: options.claudeModel ?? "haiku",
       claudeAllowedTools: options.claudeAllowedTools ?? [],
-      agyMode: options.agyMode ?? "accept-edits",
+      agyMode: options.agyMode ?? "",
       requireApproval: options.requireApproval ?? false,
       taskTimeoutMs: options.taskTimeoutMs ?? 600_000,
       maxConcurrentTasks: options.maxConcurrentTasks ?? 4,
@@ -100,6 +107,17 @@ export class TaskManager {
 
   setRequireApproval(enabled: boolean): void {
     this.options.requireApproval = enabled;
+  }
+
+  get defaultAgent(): string {
+    return this.options.defaultAgent;
+  }
+
+  setDefaultAgent(agent: string): boolean {
+    const normalized = agent.trim().toLowerCase();
+    if (!isAgentName(normalized)) return false;
+    this.options.defaultAgent = normalized;
+    return true;
   }
 
   onUpdate(listener: TaskListener): () => void {
@@ -148,6 +166,7 @@ export class TaskManager {
       skill: input.skill,
       effort: input.effort ?? "fast",
       status: needsApproval ? "pending_approval" : "running",
+      activity: needsApproval ? "Waiting for approval" : `Starting ${adapter.label}…`,
       startedAt: Date.now(),
       sessionId: input.sessionId,
       output: "",
@@ -183,6 +202,7 @@ export class TaskManager {
     }
 
     record.status = "running";
+    record.activity = "Starting agent…";
     record.startedAt = Date.now();
     this.audit("approved", record);
     this.emitUpdate(record);
@@ -305,6 +325,7 @@ export class TaskManager {
       agent: record.agent,
       prompt: record.prompt,
       cwd: record.cwd,
+      uiDir: this.options.uiDir,
       sessionId: record.sessionId,
       claudePermissionMode: this.options.claudePermissionMode,
       claudeModel: record.effort === "deep" ? undefined : this.options.claudeModel,
@@ -315,6 +336,7 @@ export class TaskManager {
 
     let stdout = "";
     let stderr = "";
+    let lineRemainder = "";
 
     const child = spawn(command, args, {
       cwd: record.cwd,
@@ -329,6 +351,7 @@ export class TaskManager {
     const timeoutTimer = setTimeout(() => {
       if (record.status !== "running") return;
       record.status = "failed";
+      record.activity = undefined;
       record.finishedAt = Date.now();
       record.error = `Task timed out after ${Math.round(this.options.taskTimeoutMs / 1000)}s.`;
       record.summary = record.error;
@@ -359,6 +382,17 @@ export class TaskManager {
     child.stdout?.on("data", (buf: Buffer) => {
       const text = buf.toString("utf8");
       stdout = appendCapped(stdout, text);
+      if (adapter.parseStreamLine) {
+        const combined = lineRemainder + text;
+        const lines = combined.split(/\r?\n/);
+        lineRemainder = lines.pop() ?? "";
+        for (const line of lines) {
+          const activity = adapter.parseStreamLine(line.trim());
+          if (activity) {
+            record.activity = activity;
+          }
+        }
+      }
       appendOutput(text);
     });
 
@@ -373,6 +407,7 @@ export class TaskManager {
       this.processes.delete(record.id);
       if (record.status !== "running") return;
       record.status = "failed";
+      record.activity = undefined;
       record.finishedAt = Date.now();
       record.error = err.message;
       record.summary = `Failed to start ${adapter.label}: ${err.message}`;
@@ -386,6 +421,7 @@ export class TaskManager {
       this.processes.delete(record.id);
       if (record.status !== "running") return;
       record.exitCode = code;
+      record.activity = undefined;
       record.finishedAt = Date.now();
 
       const parsed = adapter.parseOutput(stdout, stderr);
@@ -393,13 +429,16 @@ export class TaskManager {
         record.sessionId = parsed.sessionId;
       }
 
-      if (code === 0) {
+      if (code === 0 && !parsed.permissionDenied) {
         record.status = "completed";
         record.summary = parsed.summary;
         this.audit("completed", record);
       } else {
         record.status = "failed";
-        record.error = stderr.trim() || `Exited with code ${code ?? "unknown"}`;
+        record.error =
+          (parsed.permissionDenied ? parsed.summary : "") ||
+          stderr.trim() ||
+          `Exited with code ${code ?? "unknown"}`;
         record.summary = parsed.summary || record.error;
         this.audit("failed", record);
       }

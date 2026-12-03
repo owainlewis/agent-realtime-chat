@@ -10,8 +10,8 @@ import { WorkspaceContext } from "../src/context.js";
 import { createAppServer } from "../src/server.js";
 import { TaskManager } from "../src/task-manager.js";
 
-describe("Live Canvas watcher", () => {
-  it("broadcasts workspace/.ui/canvas.html updates and clears cleanly", async () => {
+describe("Live Stage cards & Canvas watcher", () => {
+  it("broadcasts live cards, canvas updates, harness switching, and immediate manual dispatch", async () => {
     const tempWorkspace = mkdtempSync(join(tmpdir(), "arc-canvas-"));
     const baseConfig = loadConfig();
 
@@ -29,11 +29,10 @@ describe("Live Canvas watcher", () => {
       allowedRoots: [tempWorkspace],
       claudePermissionMode: "auto",
       codexSandboxMode: "workspace-write",
-      requireApproval: false,
+      requireApproval: true,
       silentAudit: true,
     });
 
-    // Bind to an ephemeral port first to get a free port number.
     const probeServer = createAppServer(
       { ...baseConfig, workspaceDir: tempWorkspace, allowedRoots: [tempWorkspace], port: 0 },
       tm,
@@ -75,15 +74,69 @@ describe("Live Canvas watcher", () => {
     try {
       const initMsg = await waitForType((m) => m.type === "init");
       assert.equal(initMsg.canvasHtml, null);
+      assert.deepEqual(initMsg.cards, []);
 
+      // 1. Live structured cards watcher
+      const cardsDir = join(tempWorkspace, ".ui", "cards");
+      mkdirSync(cardsDir, { recursive: true });
+      const cardUpdatePromise = waitForType(
+        (m) =>
+          m.type === "cards_update" &&
+          Array.isArray(m.cards) &&
+          (m.cards as { id?: string }[]).some((c) => c.id === "calendar"),
+      );
+      writeFileSync(
+        join(cardsDir, "calendar.json"),
+        JSON.stringify({
+          id: "calendar",
+          kind: "schedule",
+          title: "Today's Schedule",
+          source: "Google Calendar",
+          items: [{ time: "1:30 PM", title: "1:1 Sync", status: "next" }],
+        }),
+      );
+      const cardMsg = await cardUpdatePromise;
+      const cards = cardMsg.cards as { id: string; title: string }[];
+      assert.equal(cards[0]?.title, "Today's Schedule");
+
+      // Dismiss card cleanly
+      const dismissPromise = waitForType(
+        (m) => m.type === "cards_update" && Array.isArray(m.cards) && m.cards.length === 0,
+      );
+      ws.send(JSON.stringify({ type: "dismiss_card", cardId: "calendar" }));
+      await dismissPromise;
+      assert.equal(existsSync(join(cardsDir, "calendar.json")), false);
+
+      // 2. Switching default harness live
+      const agentSwitchPromise = waitForType(
+        (m) => m.type === "default_agent" && m.agent === "codex",
+      );
+      ws.send(JSON.stringify({ type: "set_default_agent", agent: "codex" }));
+      await agentSwitchPromise;
+      assert.equal(tm.defaultAgent, "codex");
+
+      // 3. Manual dispatch bypasses approval even when requireApproval is true
+      const taskDonePromise = waitForType(
+        (m) =>
+          m.type === "task_update" &&
+          (m.task as { status?: string; agent?: string })?.status === "completed",
+      );
+      ws.send(
+        JSON.stringify({
+          type: "manual_dispatch",
+          agent: "mock",
+          prompt: "Check live card protocol",
+        }),
+      );
+      await taskDonePromise;
+
+      // 4. Custom HTML canvas watcher
       const canvasDir = join(tempWorkspace, ".ui");
-      mkdirSync(canvasDir, { recursive: true });
       const html = "<html><body><h1>Linear Board</h1></body></html>";
       const updatePromise = waitForType(
         (m) => m.type === "canvas_update" && typeof m.html === "string",
       );
       writeFileSync(join(canvasDir, "canvas.html"), html);
-
       const updateMsg = await updatePromise;
       assert.equal(updateMsg.html, html);
 

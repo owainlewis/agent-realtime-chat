@@ -49,8 +49,8 @@ function toGeminiSchema(param: ToolParamSchema): Schema {
   return schema;
 }
 
-function buildGeminiToolDeclarations(): FunctionDeclaration[] {
-  return buildVoiceToolSpecs().map((tool) => ({
+function buildGeminiToolDeclarations(context?: WorkspaceContext): FunctionDeclaration[] {
+  return buildVoiceToolSpecs(context).map((tool) => ({
     name: tool.name,
     description: tool.description,
     parameters: toGeminiSchema(tool.parameters),
@@ -78,6 +78,8 @@ export class GeminiLiveBridge implements VoiceBridge {
   private ready = false;
   private closed = false;
   private inFlightToolCalls = 0;
+  private readonly cancelledCallIds = new Set<string>();
+  private readonly pendingCompletions: TaskRecord[] = [];
   private resumptionHandle: string | null = null;
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -152,11 +154,12 @@ export class GeminiLiveBridge implements VoiceBridge {
                 this.workspaceContext,
                 this.taskManager.requireApproval,
                 true,
+                this.taskManager.defaultAgent,
               ),
             },
           ],
         },
-        tools: [{ functionDeclarations: buildGeminiToolDeclarations() }],
+        tools: [{ functionDeclarations: buildGeminiToolDeclarations(this.workspaceContext) }],
       },
       callbacks: {
         onopen: () => {
@@ -325,10 +328,17 @@ export class GeminiLiveBridge implements VoiceBridge {
       this.healthyTimer = setTimeout(() => {
         this.reconnectAttempts = 0;
       }, HEALTHY_SESSION_RESET_MS);
+      this.flushPendingCompletions();
     }
 
     if (message.sessionResumptionUpdate?.newHandle) {
       this.resumptionHandle = message.sessionResumptionUpdate.newHandle;
+    }
+
+    if (message.toolCallCancellation?.ids) {
+      for (const id of message.toolCallCancellation.ids) {
+        if (id) this.cancelledCallIds.add(id);
+      }
     }
 
     const serverContent = message.serverContent;
@@ -355,50 +365,82 @@ export class GeminiLiveBridge implements VoiceBridge {
 
       if (serverContent.turnComplete) {
         this.callbacks.onTurnComplete();
+        this.flushPendingCompletions();
       }
     }
 
-    if (message.toolCall?.functionCalls) {
-      for (const call of message.toolCall.functionCalls) {
-        if (!call.id || !call.name) continue;
-        void this.handleToolCall(call.id, call.name, (call.args ?? {}) as Record<string, unknown>);
+    if (message.toolCall?.functionCalls && message.toolCall.functionCalls.length > 0) {
+      const calls = message.toolCall.functionCalls.filter(
+        (c): c is { id: string; name: string; args?: Record<string, unknown> } =>
+          Boolean(c.id && c.name),
+      );
+      if (calls.length > 0) {
+        void this.handleToolCalls(calls);
       }
     }
   }
 
-  private async handleToolCall(
-    callId: string,
-    name: string,
-    args: Record<string, unknown>,
+  private async handleToolCalls(
+    calls: Array<{ id: string; name: string; args?: Record<string, unknown> }>,
   ): Promise<void> {
-    if (!this.session || this.closed) return;
+    const activeSession = this.session;
+    if (!activeSession || this.closed) return;
 
-    this.inFlightToolCalls += 1;
+    this.inFlightToolCalls += calls.length;
     try {
-      const response = await executeVoiceTool(name, args, {
-        taskManager: this.taskManager,
-        workspaceContext: this.workspaceContext,
-        onRequestScreenCapture: this.callbacks.onRequestScreenCapture,
-        supportsScreenVision: true,
+      const results = await Promise.all(
+        calls.map(async (call) => {
+          const response = await executeVoiceTool(call.name, call.args ?? {}, {
+            taskManager: this.taskManager,
+            workspaceContext: this.workspaceContext,
+            onRequestScreenCapture: this.callbacks.onRequestScreenCapture,
+            supportsScreenVision: true,
+          });
+          return { id: call.id, name: call.name, response };
+        }),
+      );
+
+      // Verify this session is still the live active session after awaiting tool execution.
+      if (this.session !== activeSession || this.closed) return;
+
+      const functionResponses = results.filter((item) => {
+        if (this.cancelledCallIds.has(item.id)) {
+          this.cancelledCallIds.delete(item.id);
+          return false;
+        }
+        return true;
       });
 
-      if (!this.session || this.closed) return;
+      if (functionResponses.length === 0) return;
+
       this.lastOutboundType = "toolResponse";
-      this.session.sendToolResponse({
-        functionResponses: [
-          {
-            id: callId,
-            name,
-            response,
-          },
-        ],
-      });
+      activeSession.sendToolResponse({ functionResponses });
     } finally {
-      this.inFlightToolCalls = Math.max(0, this.inFlightToolCalls - 1);
+      this.inFlightToolCalls = Math.max(0, this.inFlightToolCalls - calls.length);
+      if (this.inFlightToolCalls === 0) {
+        this.flushPendingCompletions();
+      }
     }
   }
 
   private handleTaskCompleted(task: TaskRecord): void {
+    if (this.closed) return;
+    if (!this.session || !this.ready || this.inFlightToolCalls > 0) {
+      this.pendingCompletions.push(task);
+      return;
+    }
+    this.deliverTaskCompletion(task);
+  }
+
+  private flushPendingCompletions(): void {
+    if (!this.session || !this.ready || this.closed || this.inFlightToolCalls > 0) return;
+    while (this.pendingCompletions.length > 0) {
+      const next = this.pendingCompletions.shift();
+      if (next) this.deliverTaskCompletion(next);
+    }
+  }
+
+  private deliverTaskCompletion(task: TaskRecord): void {
     if (!this.session || !this.ready || this.closed) return;
     this.lastOutboundType = "taskCompleted";
     this.session.sendRealtimeInput({

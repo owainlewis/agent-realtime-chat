@@ -31,6 +31,7 @@ interface RealtimeServerEvent {
 export function buildOpenAISessionUpdate(options: {
   instructions: string;
   voiceName: string;
+  context?: WorkspaceContext;
 }): Record<string, unknown> {
   return {
     type: "session.update",
@@ -55,7 +56,7 @@ export function buildOpenAISessionUpdate(options: {
           voice: options.voiceName,
         },
       },
-      tools: buildVoiceToolSpecs().map((tool) => ({
+      tools: buildVoiceToolSpecs(options.context).map((tool) => ({
         type: "function",
         name: tool.name,
         description: tool.description,
@@ -114,11 +115,13 @@ export class OpenAIRealtimeBridge implements VoiceBridge {
           this.workspaceContext,
           this.taskManager.requireApproval,
           false,
+          this.taskManager.defaultAgent,
         );
         this.sendEvent(
           buildOpenAISessionUpdate({
             instructions,
             voiceName: this.config.voiceName,
+            context: this.workspaceContext,
           }),
         );
         this.sessionConfigured = true;
@@ -262,7 +265,8 @@ export class OpenAIRealtimeBridge implements VoiceBridge {
   }
 
   private async handleFunctionCall(callId: string, name: string, rawArgs: string): Promise<void> {
-    if (this.closed) return;
+    const activeWs = this.ws;
+    if (!activeWs || this.closed) return;
     let args: Record<string, unknown> = {};
     try {
       args = JSON.parse(rawArgs) as Record<string, unknown>;
@@ -276,6 +280,8 @@ export class OpenAIRealtimeBridge implements VoiceBridge {
       onRequestScreenCapture: this.callbacks.onRequestScreenCapture,
       supportsScreenVision: false,
     });
+
+    if (this.ws !== activeWs || this.closed) return;
 
     this.sendEvent({
       type: "conversation.item.create",

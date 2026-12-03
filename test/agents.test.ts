@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { getAgentAdapter, isValidSessionId, resolveWorkingDir } from "../src/agents.js";
 
 describe("AGENT_REGISTRY", () => {
-  it("builds Claude Code fresh and resume commands with -- separator", () => {
+  it("builds Claude Code stream-json fresh and resume commands with -- separator", () => {
     const claude = getAgentAdapter("claude");
     assert.ok(claude);
 
@@ -11,20 +11,24 @@ describe("AGENT_REGISTRY", () => {
       agent: "claude",
       prompt: "--dangerous-flag-looking-prompt",
       cwd: "/tmp/repo",
+      uiDir: "/tmp/workspace/.ui",
       claudePermissionMode: "acceptEdits",
       claudeModel: "haiku",
       codexSandboxMode: "workspace-write",
-      agyMode: "accept-edits",
+      agyMode: "",
     });
     assert.equal(fresh.command, "claude");
     assert.deepEqual(fresh.args, [
       "-p",
       "--output-format",
-      "json",
+      "stream-json",
+      "--verbose",
       "--model",
       "haiku",
       "--permission-mode",
       "acceptEdits",
+      "--add-dir",
+      "/tmp/workspace/.ui",
       "--",
       "--dangerous-flag-looking-prompt",
     ]);
@@ -35,7 +39,7 @@ describe("AGENT_REGISTRY", () => {
       cwd: "/tmp/repo",
       claudePermissionMode: "auto",
       codexSandboxMode: "workspace-write",
-      agyMode: "accept-edits",
+      agyMode: "",
     });
     assert.equal(deep.args.includes("--model"), false);
 
@@ -47,12 +51,37 @@ describe("AGENT_REGISTRY", () => {
       claudePermissionMode: "auto",
       claudeAllowedTools: ["Read", "mcp__claude_ai_Linear__list_issues"],
       codexSandboxMode: "workspace-write",
-      agyMode: "accept-edits",
+      agyMode: "",
     });
     assert.ok(resumed.args.includes("--resume"));
     assert.ok(resumed.args.includes("sess-123"));
     assert.ok(resumed.args.includes("--allowed-tools"));
     assert.ok(resumed.args.includes("Read,mcp__claude_ai_Linear__list_issues"));
+
+    // Streaming activity extraction & final result parsing
+    const calActivity = claude.parseStreamLine?.(
+      JSON.stringify({
+        type: "assistant",
+        message: { content: [{ type: "tool_use", name: "mcp__claude_ai_Google_Calendar__list" }] },
+      }),
+    );
+    assert.equal(calActivity, "Checking Google Calendar…");
+
+    const parsedStream = claude.parseOutput(
+      [
+        JSON.stringify({ type: "system", subtype: "init", session_id: "sid-99" }),
+        JSON.stringify({
+          type: "result",
+          subtype: "success",
+          session_id: "sid-99",
+          result: "You have 2 meetings today.",
+        }),
+      ].join("\n"),
+      "",
+    );
+    assert.equal(parsedStream.sessionId, "sid-99");
+    assert.equal(parsedStream.summary, "You have 2 meetings today.");
+    assert.equal(parsedStream.permissionDenied, false);
   });
 
   it("rejects invalid sessionId values from being injected as flags", () => {
@@ -67,12 +96,12 @@ describe("AGENT_REGISTRY", () => {
       sessionId: "bad session with spaces; rm -rf /",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
-      agyMode: "accept-edits",
+      agyMode: "",
     });
     assert.equal(bad.args.includes("--resume"), false);
   });
 
-  it("builds Codex fresh and resume commands retaining sandbox and cwd flags", () => {
+  it("builds Codex fresh and resume commands with -C and -s before resume subcommand", () => {
     const codex = getAgentAdapter("codex");
     assert.ok(codex);
 
@@ -82,7 +111,7 @@ describe("AGENT_REGISTRY", () => {
       cwd: "/tmp/repo",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
-      agyMode: "accept-edits",
+      agyMode: "",
     });
     assert.equal(fresh.command, "codex");
     assert.deepEqual(fresh.args, [
@@ -104,23 +133,24 @@ describe("AGENT_REGISTRY", () => {
       sessionId: "thread-7",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
-      agyMode: "accept-edits",
+      agyMode: "",
     });
     assert.deepEqual(resumed.args, [
       "exec",
-      "resume",
-      "thread-7",
-      "--json",
       "-C",
       "/tmp/repo",
       "-s",
       "workspace-write",
+      "resume",
+      "thread-7",
+      "--json",
+      "--skip-git-repo-check",
       "--",
       "Fix the failing assertion",
     ]);
   });
 
-  it("builds Antigravity (agy) fresh and resume commands with --sandbox and parses JSON", () => {
+  it("builds Antigravity (agy) commands cleanly and detects headless permission denials", () => {
     const agy = getAgentAdapter("agy");
     assert.ok(agy);
 
@@ -128,21 +158,33 @@ describe("AGENT_REGISTRY", () => {
       agent: "agy",
       prompt: "Triage ENG issues",
       cwd: "/tmp/repo",
+      uiDir: "/tmp/workspace/.ui",
+      claudePermissionMode: "acceptEdits",
+      codexSandboxMode: "workspace-write",
+      agyMode: "",
+    });
+    assert.equal(fresh.command, "agy");
+    assert.deepEqual(fresh.args, [
+      "--output-format",
+      "json",
+      "--sandbox",
+      "--add-dir",
+      "/tmp/workspace/.ui",
+      "-p=Triage ENG issues",
+    ]);
+
+    const dashPrompt = agy.buildCommand({
+      agent: "agy",
+      prompt: "--output-format text",
+      cwd: "/tmp/repo",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
       agyMode: "accept-edits",
     });
-    assert.equal(fresh.command, "agy");
-    assert.deepEqual(fresh.args, [
-      "-p",
-      "--output-format",
-      "json",
-      "--sandbox",
-      "--mode",
-      "accept-edits",
-      "--",
-      "Triage ENG issues",
-    ]);
+    assert.ok(dashPrompt.args.includes("--mode"));
+    assert.ok(dashPrompt.args.includes("accept-edits"));
+    assert.ok(dashPrompt.args.includes("-p=--output-format text"));
+    assert.equal(dashPrompt.args.filter((arg) => arg === "--output-format").length, 1);
 
     const resumed = agy.buildCommand({
       agent: "agy",
@@ -151,7 +193,7 @@ describe("AGENT_REGISTRY", () => {
       sessionId: "a53fc717-319b-4f18-bf0d-c7c54b64483d",
       claudePermissionMode: "acceptEdits",
       codexSandboxMode: "workspace-write",
-      agyMode: "accept-edits",
+      agyMode: "",
     });
     assert.ok(resumed.args.includes("--resume"));
     assert.ok(resumed.args.includes("a53fc717-319b-4f18-bf0d-c7c54b64483d"));
@@ -159,13 +201,26 @@ describe("AGENT_REGISTRY", () => {
     const parsedSuccess = agy.parseOutput(
       JSON.stringify({
         conversation_id: "a53fc717-319b-4f18-bf0d-c7c54b64483d",
-        status: "OK",
+        status: "SUCCESS",
         response: "Triaged 4 issues.",
       }),
       "",
     );
     assert.equal(parsedSuccess.sessionId, "a53fc717-319b-4f18-bf0d-c7c54b64483d");
     assert.equal(parsedSuccess.summary, "Triaged 4 issues.");
+    assert.equal(parsedSuccess.permissionDenied, false);
+
+    const parsedDenied = agy.parseOutput(
+      JSON.stringify({
+        conversation_id: "a53fc717-319b-4f18-bf0d-c7c54b64483d",
+        status: "SUCCESS",
+        response: "",
+        denied_actions: [{ action: "command", display_name: "Bash" }],
+      }),
+      "",
+    );
+    assert.equal(parsedDenied.permissionDenied, true);
+    assert.match(parsedDenied.summary, /blocked headless permission for: Bash/);
 
     const parsedError = agy.parseOutput(
       JSON.stringify({
@@ -177,6 +232,7 @@ describe("AGENT_REGISTRY", () => {
       "",
     );
     assert.equal(parsedError.summary, "print timeout after 20s");
+    assert.equal(parsedError.permissionDenied, true);
   });
 
   it("parses Codex JSONL output for thread_id and last agent message", () => {
